@@ -74,6 +74,7 @@ import org.schabi.newpipe.error.ReCaptchaActivity;
 import org.schabi.newpipe.error.UserAction;
 import org.schabi.newpipe.extractor.Image;
 import org.schabi.newpipe.extractor.NewPipe;
+import org.schabi.newpipe.extractor.ServiceList;
 import org.schabi.newpipe.extractor.comments.CommentsInfoItem;
 import org.schabi.newpipe.extractor.exceptions.ContentNotSupportedException;
 import org.schabi.newpipe.extractor.exceptions.ExtractionException;
@@ -87,6 +88,7 @@ import org.schabi.newpipe.fragments.BaseStateFragment;
 import org.schabi.newpipe.fragments.EmptyFragment;
 import org.schabi.newpipe.fragments.MainFragment;
 import org.schabi.newpipe.fragments.list.comments.CommentsFragment;
+import org.schabi.newpipe.fragments.list.sponsorblock.SponsorBlockFragment;
 import org.schabi.newpipe.fragments.list.videos.RelatedItemsFragment;
 import org.schabi.newpipe.ktx.AnimationType;
 import org.schabi.newpipe.local.dialog.PlaylistDialog;
@@ -159,7 +161,36 @@ public final class VideoDetailFragment
     private static final String COMMENTS_TAB_TAG = "COMMENTS";
     private static final String RELATED_TAB_TAG = "NEXT VIDEO";
     private static final String DESCRIPTION_TAB_TAG = "DESCRIPTION TAB";
+    private static final String SPONSOR_BLOCK_TAB_TAG = "SPONSOR BLOCK TAB";
     private static final String EMPTY_TAB_TAG = "EMPTY TAB";
+
+    private final DetailSponsorBlock sponsorBlock = new DetailSponsorBlock(
+            this,
+            new DetailSponsorBlock.Host() {
+                @Override
+                public Player getPlayer() {
+                    return player;
+                }
+
+                @Override
+                public StreamInfo getCurrentInfo() {
+                    return currentInfo;
+                }
+
+                @Override
+                public SponsorBlockFragment getSponsorBlockFragment() {
+                    if (pageAdapter == null) {
+                        return null;
+                    }
+                    final int pos = pageAdapter.getItemPositionByTitle(SPONSOR_BLOCK_TAB_TAG);
+                    if (pos == -1) {
+                        return null;
+                    }
+                    final Fragment f = pageAdapter.getItem(pos);
+                    return f instanceof SponsorBlockFragment ? (SponsorBlockFragment) f : null;
+                }
+            });
+    private Disposable sponsorBlockFetchDisposable = null;
 
     // tabs
     private boolean showComments;
@@ -417,6 +448,10 @@ public final class VideoDetailFragment
         if (positionSubscriber != null) {
             positionSubscriber.dispose();
         }
+        if (sponsorBlockFetchDisposable != null) {
+            sponsorBlockFetchDisposable.dispose();
+        }
+        sponsorBlock.dispose();
         if (currentWorker != null) {
             currentWorker.dispose();
         }
@@ -919,6 +954,12 @@ public final class VideoDetailFragment
             tabContentDescriptions.add(R.string.description_tab_description);
         }
 
+        if (shouldShowSponsorBlock()) {
+            pageAdapter.addFragment(EmptyFragment.newInstance(false), SPONSOR_BLOCK_TAB_TAG);
+            tabIcons.add(R.drawable.ic_sponsor_block_enable);
+            tabContentDescriptions.add(R.string.sponsor_block);
+        }
+
         if (pageAdapter.getCount() == 0) {
             pageAdapter.addFragment(EmptyFragment.newInstance(true), EMPTY_TAB_TAG);
         }
@@ -967,6 +1008,32 @@ public final class VideoDetailFragment
             pageAdapter.updateItem(DESCRIPTION_TAB_TAG, new DescriptionFragment(info));
         }
 
+        if (shouldShowSponsorBlock()) {
+            final SponsorBlockFragment sbFragment = new SponsorBlockFragment(info);
+            sbFragment.setListener(sponsorBlock);
+            pageAdapter.updateItem(SPONSOR_BLOCK_TAB_TAG, sbFragment);
+            if (sponsorBlockFetchDisposable != null) {
+                sponsorBlockFetchDisposable.dispose();
+            }
+            sponsorBlockFetchDisposable = io.reactivex.rxjava3.core.Single.fromCallable(() ->
+                            org.schabi.newpipe.util.SponsorBlockHelper.fetchSegmentsIfNeeded(
+                                    requireContext(), info))
+                    .subscribeOn(Schedulers.io())
+                    .observeOn(AndroidSchedulers.mainThread())
+                    .subscribe(ignored -> {
+                        final int pos = pageAdapter.getItemPositionByTitle(SPONSOR_BLOCK_TAB_TAG);
+                        if (pos != -1) {
+                            final Fragment f = pageAdapter.getItem(pos);
+                            if (f instanceof SponsorBlockFragment) {
+                                ((SponsorBlockFragment) f).refreshSponsorBlockSegments();
+                            }
+                        }
+                        if (isPlayerAvailable()) {
+                            player.onMarkSeekbarRequested(info);
+                        }
+                    }, ignored -> { });
+        }
+
         binding.viewPager.setVisibility(View.VISIBLE);
         // make sure the tab layout is visible
         updateTabLayoutVisibility();
@@ -983,6 +1050,12 @@ public final class VideoDetailFragment
         } catch (final ExtractionException e) {
             return false;
         }
+    }
+
+    private boolean shouldShowSponsorBlock() {
+        return serviceId == ServiceList.YouTube.getServiceId()
+                && PreferenceManager.getDefaultSharedPreferences(activity)
+                .getBoolean(getString(R.string.sponsor_block_enable_key), true);
     }
 
     public void updateTabLayoutVisibility() {
@@ -1726,6 +1799,10 @@ public final class VideoDetailFragment
         if (positionSubscriber != null) {
             positionSubscriber.dispose();
         }
+        if (sponsorBlockFetchDisposable != null) {
+            sponsorBlockFetchDisposable.dispose();
+        }
+        sponsorBlock.dispose();
         if (!getResumePlaybackEnabled(activity)) {
             binding.positionView.setVisibility(View.GONE);
             binding.detailPositionView.setVisibility(View.GONE);
@@ -1854,6 +1931,7 @@ public final class VideoDetailFragment
 
         if (player.getPlayQueue().getItem().getUrl().equals(url)) {
             updatePlaybackProgress(currentProgress, duration);
+            sponsorBlock.onProgress(currentProgress);
         }
     }
 
@@ -1875,6 +1953,7 @@ public final class VideoDetailFragment
         }
 
         updateOverlayData(info.getName(), info.getUploaderName(), info.getThumbnails());
+        sponsorBlock.onMetadataUpdate();
         if (currentInfo != null && info.getUrl().equals(currentInfo.getUrl())) {
             return;
         }

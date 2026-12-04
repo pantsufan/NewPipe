@@ -119,11 +119,14 @@ import org.schabi.newpipe.player.ui.PlayerUi;
 import org.schabi.newpipe.player.ui.PlayerUiList;
 import org.schabi.newpipe.player.ui.PopupPlayerUi;
 import org.schabi.newpipe.player.ui.VideoPlayerUi;
+import org.schabi.newpipe.extractor.sponsorblock.SponsorBlockSegmentCache;
 import org.schabi.newpipe.util.DependentPreferenceHelper;
 import org.schabi.newpipe.util.ExtractorHelper;
 import org.schabi.newpipe.util.ListHelper;
 import org.schabi.newpipe.util.NavigationHelper;
 import org.schabi.newpipe.util.SerializedCache;
+import org.schabi.newpipe.util.SponsorBlockHelper;
+import org.schabi.newpipe.util.SponsorBlockMode;
 import org.schabi.newpipe.util.StreamTypeUtil;
 import org.schabi.newpipe.util.image.CoilHelper;
 
@@ -270,6 +273,8 @@ public final class Player implements PlaybackListener, Listener {
     private final SharedPreferences prefs;
     @NonNull
     private final HistoryRecordManager recordManager;
+    @NonNull
+    private final SponsorBlockController sponsorBlockController;
 
     private boolean screenOn = true;
 
@@ -292,6 +297,7 @@ public final class Player implements PlaybackListener, Listener {
         context = service;
         prefs = PreferenceManager.getDefaultSharedPreferences(context);
         recordManager = new HistoryRecordManager(context);
+        sponsorBlockController = new SponsorBlockController(this);
 
         setupBroadcastReceiver();
 
@@ -705,6 +711,7 @@ public final class Player implements PlaybackListener, Listener {
 
         destroyPlayer();
         unregisterBroadcastReceiver();
+        sponsorBlockController.destroy();
 
         databaseUpdateDisposable.clear();
         progressUpdateDisposable.set(null);
@@ -1026,12 +1033,28 @@ public final class Player implements PlaybackListener, Listener {
     }
 
     public void triggerProgressUpdate() {
+        triggerProgressUpdate(false, false, false, false);
+    }
+
+    public void triggerProgressUpdate(final boolean isRewind) {
+        triggerProgressUpdate(isRewind, false, false, false);
+    }
+
+    void triggerProgressUpdate(final boolean isRewind,
+                               final boolean isGracedRewind,
+                               final boolean bypassSecondaryMode,
+                               final boolean isUnSkip) {
         if (exoPlayerIsNull()) {
             return;
         }
 
-        onUpdateProgress(Math.max((int) simpleExoPlayer.getCurrentPosition(), 0),
+        final int currentProgress = Math.max((int) simpleExoPlayer.getCurrentPosition(), 0);
+        onUpdateProgress(currentProgress,
                 (int) simpleExoPlayer.getDuration(), simpleExoPlayer.getBufferedPercentage());
+        if (isPrepared) {
+            sponsorBlockController.onProgress(
+                    currentProgress, isRewind, isGracedRewind, bypassSecondaryMode, isUnSkip);
+        }
     }
 
     private Disposable getProgressUpdateDisposable() {
@@ -1933,6 +1956,40 @@ public final class Player implements PlaybackListener, Listener {
         notifyMetadataUpdateToListeners();
         notifyAudioTrackUpdateToListeners();
         UIs.call(playerUi -> playerUi.onMetadataChanged(info));
+
+        if (SponsorBlockSegmentCache.getSegments(info) != null) {
+            sponsorBlockController.markSeekbarSegments(info);
+        } else if (info.getServiceId() == YouTube.getServiceId()) {
+            streamItemDisposable.add(
+                    Single.fromCallable(() ->
+                                    SponsorBlockHelper.fetchSegmentsIfNeeded(context, info))
+                            .subscribeOn(Schedulers.io())
+                            .observeOn(AndroidSchedulers.mainThread())
+                            .subscribe(
+                                    ignored -> sponsorBlockController.markSeekbarSegments(info),
+                                    ignored -> { }));
+        }
+    }
+
+    @NonNull
+    public SponsorBlockController getSponsorBlockController() {
+        return sponsorBlockController;
+    }
+
+    public SponsorBlockMode getSponsorBlockMode() {
+        return sponsorBlockController.getMode();
+    }
+
+    public void setSponsorBlockMode(final SponsorBlockMode mode) {
+        sponsorBlockController.setMode(mode);
+    }
+
+    public void onMarkSeekbarRequested(@NonNull final StreamInfo streamInfo) {
+        sponsorBlockController.markSeekbarSegments(streamInfo);
+    }
+
+    public void onNonGracedRewind() {
+        sponsorBlockController.onNonGracedRewind();
     }
 
     @NonNull

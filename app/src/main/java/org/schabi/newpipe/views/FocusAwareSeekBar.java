@@ -24,16 +24,14 @@ import android.view.KeyEvent;
 import android.view.ViewTreeObserver;
 import android.widget.SeekBar;
 
-import androidx.appcompat.widget.AppCompatSeekBar;
-
 import org.schabi.newpipe.util.DeviceUtils;
 
 /**
  * SeekBar, adapted for directional navigation. It emulates touch-related callbacks
  * (onStartTrackingTouch/onStopTrackingTouch), so existing code does not need to be changed to
  * work with it.
-  */
-public class FocusAwareSeekBar extends AppCompatSeekBar {
+ */
+public class FocusAwareSeekBar extends MarkableSeekBar {
     private NestedListener listener;
 
     private ViewTreeObserver treeObserver;
