@@ -103,6 +103,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
     public static final long DEFAULT_CONTROLS_HIDE_TIME = 2000;  // 2 Seconds
     public static final long DPAD_CONTROLS_HIDE_TIME = 7000;  // 7 Seconds
     public static final int SEEK_OVERLAY_DURATION = 450; // 450 millis
+    private static final long UNLOCK_BUTTON_HIDE_MS = 3000; // 3 Seconds
 
     // other constants (TODO remove playback speeds and use normal menu for popup, too)
     private static final float[] PLAYBACK_SPEEDS = {0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f};
@@ -117,6 +118,12 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
 
     protected PlayerBinding binding;
     private final Handler controlsVisibilityHandler = new Handler(Looper.getMainLooper());
+    private boolean isLocked = false;
+    private final Runnable hideUnlockButtonRunnable = () -> {
+        if (binding != null) {
+            binding.unlockButton.setVisibility(View.GONE);
+        }
+    };
     @Nullable
     private SurfaceHolderCallback surfaceHolderCallback;
     boolean surfaceIsSetup = false;
@@ -246,6 +253,8 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
             NavigationHelper.playOnMainPlayer(context,
                     Objects.requireNonNull(player.getPlayQueue()), true);
         }));
+        binding.lockButton.setOnClickListener(v -> setLocked(true));
+        binding.unlockButton.setOnClickListener(v -> setLocked(false));
         binding.playWithKodi.setOnClickListener(makeOnClickListener(this::onPlayWithKodiClicked));
         binding.openInBrowser.setOnClickListener(makeOnClickListener(this::onOpenInBrowserClicked));
         binding.playerCloseButton.setOnClickListener(makeOnClickListener(() ->
@@ -310,6 +319,9 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         binding.share.setOnLongClickListener(null);
         binding.fullScreenButton.setOnClickListener(null);
         binding.screenRotationButton.setOnClickListener(null);
+        binding.lockButton.setOnClickListener(null);
+        binding.unlockButton.setOnClickListener(null);
+        binding.unlockButton.removeCallbacks(hideUnlockButtonRunnable);
         binding.playWithKodi.setOnClickListener(null);
         binding.openInBrowser.setOnClickListener(null);
         binding.playerCloseButton.setOnClickListener(null);
@@ -725,7 +737,38 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         return binding != null && binding.playbackControlRoot.getVisibility() == View.VISIBLE;
     }
 
+    public boolean isScreenLocked() {
+        return isLocked;
+    }
+
+    public void setLocked(final boolean locked) {
+        if (binding == null) {
+            return;
+        }
+        isLocked = locked;
+        binding.unlockButton.removeCallbacks(hideUnlockButtonRunnable);
+        if (locked) {
+            hideControls(0L, 0L);
+            showUnlockButtonTemporarily();
+        } else {
+            binding.unlockButton.setVisibility(View.GONE);
+            showControlsThenHide();
+        }
+    }
+
+    public void showUnlockButtonTemporarily() {
+        if (binding == null) {
+            return;
+        }
+        binding.unlockButton.setVisibility(View.VISIBLE);
+        binding.unlockButton.removeCallbacks(hideUnlockButtonRunnable);
+        binding.unlockButton.postDelayed(hideUnlockButtonRunnable, UNLOCK_BUTTON_HIDE_MS);
+    }
+
     public void showControlsThenHide() {
+        if (isLocked) {
+            return;
+        }
         if (DEBUG) {
             Log.d(TAG, "showControlsThenHide() called");
         }
@@ -743,6 +786,9 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
     }
 
     public void showControls(final long duration) {
+        if (isLocked) {
+            return;
+        }
         if (DEBUG) {
             Log.d(TAG, "showControls() called");
         }
@@ -770,6 +816,12 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
     }
 
     public void showHideShadow(final boolean show, final long duration) {
+        // The lock button lives outside the controls root (same spot as the unlock button)
+        // and follows the controls' visibility.
+        animate(binding.lockButton,
+                show && !isLocked && isFullscreen() && player.videoPlayerSelected()
+                        && PlayerHelper.isLockScreenButtonEnabled(context),
+                duration, AnimationType.ALPHA, 0, null);
         animate(binding.playbackControlsShadow, show, duration, AnimationType.ALPHA, 0, null);
         animate(binding.playerTopShadow, show, duration, AnimationType.ALPHA, 0, null);
         animate(binding.playerBottomShadow, show, duration, AnimationType.ALPHA, 0, null);
@@ -1503,6 +1555,9 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
      */
     protected View.OnClickListener makeOnClickListener(@NonNull final Runnable runnable) {
         return v -> {
+            if (isLocked) {
+                return;
+            }
             if (DEBUG) {
                 Log.d(TAG, "onClick() called with: v = [" + v + "]");
             }

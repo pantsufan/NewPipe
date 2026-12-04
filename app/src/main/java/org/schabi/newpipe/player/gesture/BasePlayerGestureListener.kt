@@ -25,6 +25,12 @@ abstract class BasePlayerGestureListener(
     protected val binding: PlayerBinding = playerUi.binding
 
     override fun onTouch(v: View, event: MotionEvent): Boolean {
+        if (playerUi.isScreenLocked) {
+            if (event.actionMasked == MotionEvent.ACTION_UP) {
+                playerUi.showUnlockButtonTemporarily()
+            }
+            return true
+        }
         playerUi.gestureDetector.onTouchEvent(event)
         return false
     }

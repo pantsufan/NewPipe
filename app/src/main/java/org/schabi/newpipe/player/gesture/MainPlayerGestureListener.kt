@@ -32,6 +32,9 @@ class MainPlayerGestureListener(
     private var isMoving = false
 
     override fun onTouch(v: View, event: MotionEvent): Boolean {
+        if (playerUi.isScreenLocked) {
+            return super.onTouch(v, event)
+        }
         super.onTouch(v, event)
         if (event.action == MotionEvent.ACTION_UP && isMoving) {
             isMoving = false
