@@ -88,13 +88,21 @@ This document explains how the fullscreen player screen lock feature was located
    - Returning `true` consumes `ACTION_DOWN`, `ACTION_MOVE`, and `ACTION_UP` without forwarding events to `playerUi.gestureDetector`, disabling single-tap controls, double-tap seek/play-pause, swipe-seek, brightness, and volume gestures.
 
 2. **`MainPlayerGestureListener.kt` (`app/src/main/java/org/schabi/newpipe/player/gesture/MainPlayerGestureListener.kt`)**
-   - Added an early return at the top of `onTouch(v: View, event: MotionEvent)`:
+   - Added an early guard at the top of `onTouch(v: View, event: MotionEvent)` that still prevents `CustomBottomSheetBehavior` in `CoordinatorLayout` from intercepting vertical swipes in fullscreen:
      ```kotlin
      if (playerUi.isScreenLocked) {
+         when (event.actionMasked) {
+             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE ->
+                 v.parent?.requestDisallowInterceptTouchEvent(playerUi.isFullscreen)
+
+             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                 v.parent?.requestDisallowInterceptTouchEvent(false)
+         }
          return super.onTouch(v, event)
      }
      ```
-   - Without this, `MainPlayerGestureListener.onTouch()` would continue to `onScrollEnd()` and `requestDisallowInterceptTouchEvent(false)` on `ACTION_UP` and return `false`.
+   - Without `requestDisallowInterceptTouchEvent(playerUi.isFullscreen)` on `ACTION_DOWN` and `ACTION_MOVE`, swiping up/down while locked allowed `CustomBottomSheetBehavior` to drag the `VideoDetailFragment` bottom sheet down and reveal the toolbar/mini-player overlay.
+   - Without the early return, `MainPlayerGestureListener.onTouch()` would continue to `onScrollEnd()` and return `false` on `ACTION_UP`.
 
 ### 3.4 Settings & Preferences
 
