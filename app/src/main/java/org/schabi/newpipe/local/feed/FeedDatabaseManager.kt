@@ -115,6 +115,18 @@ class FeedDatabaseManager(context: Context) {
         streamTable.deleteOrphans()
     }
 
+    fun unlinkStreams(subscriptionId: Long, items: List<StreamInfoItem>) {
+        if (items.isEmpty()) {
+            return
+        }
+        items.groupBy { it.serviceId }.forEach { (serviceId, group) ->
+            group.chunked(500).forEach { chunk ->
+                feedTable.unlinkStreamsByUrl(subscriptionId, serviceId, chunk.map { it.url })
+            }
+        }
+        streamTable.deleteOrphans()
+    }
+
     fun clear() {
         feedTable.deleteAll()
         val deletedOrphans = streamTable.deleteOrphans()

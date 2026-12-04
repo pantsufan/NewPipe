@@ -83,6 +83,12 @@ class FeedViewModel(
                 feedDatabaseManager
                     .getStreams(groupId, showPlayedItems, showPartiallyPlayedItems, showFutureItems)
                     .blockingGet(arrayListOf())
+                    .filter {
+                        org.schabi.newpipe.util.StreamItemFilterHelper.shouldKeepStreamEntity(
+                            application,
+                            it.stream
+                        )
+                    }
             } else {
                 arrayListOf()
             }

@@ -146,6 +146,18 @@ abstract class FeedDAO {
     )
     abstract fun unlinkOldLivestreams(subscriptionId: Long)
 
+    @Query(
+        """
+        DELETE FROM feed
+        WHERE feed.subscription_id = :subscriptionId
+        AND feed.stream_id IN (
+            SELECT s.uid FROM streams s
+            WHERE s.service_id = :serviceId AND s.url IN (:urls)
+        )
+        """
+    )
+    abstract fun unlinkStreamsByUrl(subscriptionId: Long, serviceId: Int, urls: List<String>)
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     abstract fun insert(feedEntity: FeedEntity)
 

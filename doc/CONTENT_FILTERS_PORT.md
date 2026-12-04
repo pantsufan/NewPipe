@@ -33,12 +33,15 @@ This document explains how the **Filter short videos**, **Filter paid content**,
 ## 3. Files Added & Modified
 
 - **`app/src/main/java/org/schabi/newpipe/util/StreamItemFilterHelper.java`**
-  - `shouldKeepItem(Context, InfoItem)`: Evaluates `StreamInfoItem`s against `filter_shorts_key`, `filter_paid_contents_key`, and `filter_future_items_key`. Non-stream items (channels, playlists) always pass through.
+  - `shouldKeepItem(Context, InfoItem)`: Evaluates `StreamInfoItem`s against `filter_shorts_key`, `filter_paid_contents_key`, and `filter_future_items_key`. Non-stream items (channels, playlists) always pass through. Also records known short (`known_short_stream_keys`) and paid/members-only (`known_paid_stream_keys`) stream keys in `SharedPreferences`.
+  - `shouldKeepStreamEntity(Context, StreamEntity)`: Filters stored Room `StreamEntity` items for **What's New** using remembered short/paid keys and `uploadDate`.
   - `filterItems(Context, List<I>)`: Filters lists of `InfoItem`s cleanly via Java streams.
 - **Stream List & Feed Hooks**:
   - `app/src/main/java/org/schabi/newpipe/fragments/list/BaseListInfoFragment.java`: Filters `result.getRelatedItems()` in `handleResult()` and `result.getItems()` in `handleNextItems()` (covers channel tabs, playlists, kiosks, and related items).
   - `app/src/main/java/org/schabi/newpipe/fragments/list/search/SearchFragment.java`: Filters `result.getRelatedItems()` in `handleResult()` and `result.getItems()` in `handleNextItems()`.
-  - `app/src/main/java/org/schabi/newpipe/local/feed/service/FeedLoadManager.kt`: Filters `streams` with `StreamItemFilterHelper.shouldKeepItem(context, it)` before creating `FeedUpdateInfo`.
+  - `app/src/main/java/org/schabi/newpipe/local/feed/service/FeedLoadManager.kt`: Partitions fetched `streams` using `StreamItemFilterHelper.shouldKeepItem(context, it)` and calls `feedDatabaseManager.unlinkStreams(...)` to remove previously stored filtered items from the feed table on refresh.
+  - `app/src/main/java/org/schabi/newpipe/local/feed/FeedDatabaseManager.kt` & `app/src/main/java/org/schabi/newpipe/database/feed/dao/FeedDAO.kt`: Added `unlinkStreams()` / `unlinkStreamsByUrl()` to remove filtered items from `feed` and clean up orphan streams.
+  - `app/src/main/java/org/schabi/newpipe/local/feed/FeedViewModel.kt`: Filters `listFromDB` with `StreamItemFilterHelper.shouldKeepStreamEntity(application, it.stream)` so **What's New** hides known paid/short/upcoming items immediately even before a refresh.
 - **Settings & Resources**:
   - `app/src/main/res/xml/content_settings.xml` — Added **Content Filter** category with `filter_shorts_key`, `filter_paid_contents_key`, and `filter_future_items_key`.
   - `app/src/main/res/values/settings_keys.xml` — Added preference keys.
@@ -50,3 +53,12 @@ This document explains how the **Filter short videos**, **Filter paid content**,
 
 - **Checkstyle & Debug Build**: Fixed a 101-character Javadoc line in `StreamItemFilterHelper.java`, after which `.\gradlew.bat assembleDebug` passed (`:app:formatKtlint`, `:app:runKtlint`, `:app:runCheckstyle`, `:app:compileDebugKotlin`, `:app:compileDebugJavaWithJavac`, and `:app:assembleDebug`).
 - **Release Build & Install**: Built `arm64-v8a` release APK (`.\gradlew.bat assembleRelease -x lintVitalRelease`), aligned with `zipalign`, signed with `apksigner`, verified, and installed on device via `adb install -r`.
+
+---
+
+## 5. Issues Encountered & Fixes
+
+1. **Paid Content Still Appearing in Subscriptions "What's New" Feed**
+   - *Symptom*: Paid/members-only videos were filtered on channel pages, but remained visible in **What's New**.
+   - *Cause*: **What's New** (`FeedViewModel`) reads `StreamEntity` rows from the local Room `feeds`/`streams` tables, which do not store `ContentAvailability` or `isShortFormContent`, and `FeedDatabaseManager.upsertAll()` only inserted new items without removing previously cached items that now matched a filter.
+   - *Fix*: Added `FeedDAO.unlinkStreamsByUrl()` / `FeedDatabaseManager.unlinkStreams()` and updated `FeedLoadManager` to unlink filtered-out items on feed refresh. Also updated `StreamItemFilterHelper` to remember known short/paid `(serviceId:url)` keys and added `shouldKeepStreamEntity()` filtering in `FeedViewModel`. *(Note: When using YouTube's dedicated RSS fetch method, YouTube's RSS XML does not include paid/members-only metadata, so channel-tab fetching—the default—is required for YouTube to report paid status.)*
