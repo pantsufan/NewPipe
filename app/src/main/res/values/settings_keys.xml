@@ -1582,4 +1582,8 @@
         <item>@string/sponsor_block_skip_mode_manual_value</item>
         <item>@string/sponsor_block_skip_mode_highlight_value</item>
     </string-array>
+
+    <string name="filter_shorts_key" translatable="false">filter_shorts_key</string>
+    <string name="filter_paid_contents_key" translatable="false">filter_paid_contents_key</string>
+    <string name="filter_future_items_key" translatable="false">filter_future_items_key</string>
 </resources>

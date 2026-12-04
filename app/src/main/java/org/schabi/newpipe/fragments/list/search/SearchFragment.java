@@ -1084,7 +1084,9 @@ public class SearchFragment extends BaseListFragment<SearchInfo, ListExtractor.I
 
         if (infoListAdapter.getItemsList().isEmpty()) {
             if (!result.getRelatedItems().isEmpty()) {
-                infoListAdapter.addInfoItemList(result.getRelatedItems());
+                infoListAdapter.addInfoItemList(
+                        org.schabi.newpipe.util.StreamItemFilterHelper.filterItems(
+                                requireContext(), result.getRelatedItems()));
             } else {
                 infoListAdapter.clearStreamItemList();
                 showEmptyState();
@@ -1129,7 +1131,9 @@ public class SearchFragment extends BaseListFragment<SearchInfo, ListExtractor.I
     @Override
     public void handleNextItems(final ListExtractor.InfoItemsPage<?> result) {
         showListFooter(false);
-        infoListAdapter.addInfoItemList(result.getItems());
+        infoListAdapter.addInfoItemList(
+                org.schabi.newpipe.util.StreamItemFilterHelper.filterItems(
+                        requireContext(), result.getItems()));
 
         if (!result.getErrors().isEmpty()) {
             // nextPage should be non-null at this point, because it refers to the page

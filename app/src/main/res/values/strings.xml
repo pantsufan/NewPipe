@@ -996,4 +996,12 @@
     <string name="description_up_vote_segment">Up-vote segment</string>
     <string name="description_down_vote_segment">Down-vote segment</string>
     <string name="description_skip_to_highlight">Skip to highlight</string>
+
+    <string name="settings_category_filter_title">Content Filter</string>
+    <string name="filter_shorts_title">Filter short videos</string>
+    <string name="filter_shorts_summary">Hide short videos from results. YouTube only.</string>
+    <string name="filter_paid_contents_title">Filter paid content</string>
+    <string name="filter_paid_contents_summary">Hide paid and members-only videos from results</string>
+    <string name="filter_future_items_title">Filter upcoming items</string>
+    <string name="filter_future_items_summary">Remove items scheduled for a future release</string>
 </resources>

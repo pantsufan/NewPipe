@@ -1,0 +1,52 @@
+# Porting Content Filters (Short Videos, Paid Content, Upcoming Items) from PipePipe to NewPipe
+
+This document explains how the **Filter short videos**, **Filter paid content**, and **Filter upcoming items** features were located in **PipePipe**, adapted to **NewPipe**'s architecture, and verified.
+
+---
+
+## 1. Finding the Upstream Implementation in PipePipe
+
+1. **Commits Located in `InfinityLoop1308/PipePipeClient`**
+   - Inspecting the commit history of `app/src/main/res/xml/filter_settings.xml` in `InfinityLoop1308/PipePipeClient` identified the three commits introducing these filters:
+     - `fb86a1a778` — *feat: support filter out short videos (YouTube)* (`filter_shorts_key`, default `false`)
+     - `a441eee726` — *feat: support filter out paid videos* (`filter_paid_contents_key`, default `false`)
+     - `97cd4ceb77` — *migrate show future items to filter* (`filter_future_items_key`, default `true`)
+
+2. **How PipePipe Implemented Them**
+   - In PipePipe, `filter_shorts_key` and `filter_paid_contents_key` are passed via `FilterConfig` into `PipePipeExtractor` (`ServiceHelper.initServices()`), while `filter_future_items_key` is applied client-side in `BaseListInfoFragment.java` and `FeedLoadManager.kt` by checking `StreamInfoItem.getUploadDate()`.
+
+---
+
+## 2. Adaptation to NewPipe
+
+1. **Client-Side Filtering Using Existing `NewPipeExtractor` Metadata**
+   - Inspecting `org.schabi.newpipe.extractor.stream.StreamInfoItem` and `ContentAvailability` in NewPipe's `NewPipeExtractor` dependency showed that all required metadata is already present without modifying `NewPipeExtractor`:
+     - **Short videos**: `streamItem.isShortFormContent()`
+     - **Paid / members-only content**: `streamItem.getContentAvailability() == ContentAvailability.PAID || streamItem.getContentAvailability() == ContentAvailability.MEMBERSHIP`
+     - **Upcoming items**: `streamItem.getContentAvailability() == ContentAvailability.UPCOMING` or `streamItem.getUploadDate().offsetDateTime().isAfter(OffsetDateTime.now())`
+
+2. **Settings Placement**
+   - NewPipe does not have a separate `filter_settings.xml` screen, so the three `SwitchPreferenceCompat` toggles were placed under a new **Content Filter** (`settings_category_filter_title`) `PreferenceCategory` in **Settings > Content** (`app/src/main/res/xml/content_settings.xml`).
+
+---
+
+## 3. Files Added & Modified
+
+- **`app/src/main/java/org/schabi/newpipe/util/StreamItemFilterHelper.java`**
+  - `shouldKeepItem(Context, InfoItem)`: Evaluates `StreamInfoItem`s against `filter_shorts_key`, `filter_paid_contents_key`, and `filter_future_items_key`. Non-stream items (channels, playlists) always pass through.
+  - `filterItems(Context, List<I>)`: Filters lists of `InfoItem`s cleanly via Java streams.
+- **Stream List & Feed Hooks**:
+  - `app/src/main/java/org/schabi/newpipe/fragments/list/BaseListInfoFragment.java`: Filters `result.getRelatedItems()` in `handleResult()` and `result.getItems()` in `handleNextItems()` (covers channel tabs, playlists, kiosks, and related items).
+  - `app/src/main/java/org/schabi/newpipe/fragments/list/search/SearchFragment.java`: Filters `result.getRelatedItems()` in `handleResult()` and `result.getItems()` in `handleNextItems()`.
+  - `app/src/main/java/org/schabi/newpipe/local/feed/service/FeedLoadManager.kt`: Filters `streams` with `StreamItemFilterHelper.shouldKeepItem(context, it)` before creating `FeedUpdateInfo`.
+- **Settings & Resources**:
+  - `app/src/main/res/xml/content_settings.xml` — Added **Content Filter** category with `filter_shorts_key`, `filter_paid_contents_key`, and `filter_future_items_key`.
+  - `app/src/main/res/values/settings_keys.xml` — Added preference keys.
+  - `app/src/main/res/values/strings.xml` — Added category title and preference titles/summaries.
+
+---
+
+## 4. Verification
+
+- **Checkstyle & Debug Build**: Fixed a 101-character Javadoc line in `StreamItemFilterHelper.java`, after which `.\gradlew.bat assembleDebug` passed (`:app:formatKtlint`, `:app:runKtlint`, `:app:runCheckstyle`, `:app:compileDebugKotlin`, `:app:compileDebugJavaWithJavac`, and `:app:assembleDebug`).
+- **Release Build & Install**: Built `arm64-v8a` release APK (`.\gradlew.bat assembleRelease -x lintVitalRelease`), aligned with `zipalign`, signed with `apksigner`, verified, and installed on device via `adb install -r`.

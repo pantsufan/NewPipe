@@ -237,6 +237,10 @@ class FeedLoadManager(private val context: Context) {
                     .filterIsInstance<StreamInfoItem>()
             }
 
+            streams = streams?.filter {
+                org.schabi.newpipe.util.StreamItemFilterHelper.shouldKeepItem(context, it)
+            }
+
             return Notification.createOnNext(
                 FeedUpdateInfo(
                     subscriptionEntity,

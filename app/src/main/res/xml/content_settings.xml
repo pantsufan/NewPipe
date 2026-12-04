@@ -168,4 +168,36 @@
             app:singleLineTitle="false" />
 
     </PreferenceCategory>
+
+    <PreferenceCategory
+        android:layout="@layout/settings_category_header_layout"
+        android:title="@string/settings_category_filter_title"
+        app:singleLineTitle="false"
+        app:iconSpaceReserved="false">
+
+        <SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:key="@string/filter_shorts_key"
+            android:summary="@string/filter_shorts_summary"
+            android:title="@string/filter_shorts_title"
+            app:singleLineTitle="false"
+            app:iconSpaceReserved="false" />
+
+        <SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:key="@string/filter_paid_contents_key"
+            android:summary="@string/filter_paid_contents_summary"
+            android:title="@string/filter_paid_contents_title"
+            app:singleLineTitle="false"
+            app:iconSpaceReserved="false" />
+
+        <SwitchPreferenceCompat
+            android:defaultValue="true"
+            android:key="@string/filter_future_items_key"
+            android:summary="@string/filter_future_items_summary"
+            android:title="@string/filter_future_items_title"
+            app:singleLineTitle="false"
+            app:iconSpaceReserved="false" />
+
+    </PreferenceCategory>
 </PreferenceScreen>

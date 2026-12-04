@@ -204,7 +204,9 @@ public abstract class BaseListInfoFragment<I extends InfoItem, L extends ListInf
         super.handleNextItems(result);
 
         currentNextPage = result.getNextPage();
-        infoListAdapter.addInfoItemList(result.getItems());
+        infoListAdapter.addInfoItemList(
+                org.schabi.newpipe.util.StreamItemFilterHelper.filterItems(
+                        requireContext(), result.getItems()));
 
         showListFooter(hasMoreItems());
 
@@ -232,7 +234,9 @@ public abstract class BaseListInfoFragment<I extends InfoItem, L extends ListInf
 
         if (infoListAdapter.getItemsList().isEmpty()) {
             if (!result.getRelatedItems().isEmpty()) {
-                infoListAdapter.addInfoItemList(result.getRelatedItems());
+                infoListAdapter.addInfoItemList(
+                        org.schabi.newpipe.util.StreamItemFilterHelper.filterItems(
+                                requireContext(), result.getRelatedItems()));
                 showListFooter(hasMoreItems());
             } else if (hasMoreItems()) {
                 loadMoreItems();
