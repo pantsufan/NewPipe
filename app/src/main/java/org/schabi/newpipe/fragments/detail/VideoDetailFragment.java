@@ -204,6 +204,7 @@ public final class VideoDetailFragment
     @NonNull
     final List<Integer> tabContentDescriptions = new ArrayList<>();
     private boolean tabSettingsChanged = false;
+    private boolean stickyPlayerEnabled = false;
     private int lastAppBarVerticalOffset = Integer.MAX_VALUE; // prevents useless updates
 
     private final SharedPreferences.OnSharedPreferenceChangeListener preferenceChangeListener =
@@ -217,6 +218,8 @@ public final class VideoDetailFragment
                 } else if (getString(R.string.show_description_key).equals(key)) {
                     showDescription = sharedPreferences.getBoolean(key, true);
                     tabSettingsChanged = true;
+                } else if (getString(R.string.pin_video_to_top_key).equals(key)) {
+                    updateStickyPlayerMode();
                 }
             };
 
@@ -404,6 +407,7 @@ public final class VideoDetailFragment
         updateOverlayPlayQueueButtonVisibility();
 
         setupBrightness();
+        updateStickyPlayerMode();
 
         if (tabSettingsChanged) {
             tabSettingsChanged = false;
@@ -717,6 +721,7 @@ public final class VideoDetailFragment
         } else {
             playerHolder.startService(false, this);
         }
+        updateStickyPlayerMode();
     }
 
     /*//////////////////////////////////////////////////////////////////////////
@@ -1458,6 +1463,74 @@ public final class VideoDetailFragment
                     ui.getBinding().surfaceView.setHeights(newHeight,
                             ui.isFullscreen() ? newHeight : maxHeight));
         }
+        updateStickyPlayerLayout(newHeight);
+    }
+
+    /** Pins the player to the top of the page, unless disabled, in landscape, or fullscreen. */
+    private void updateStickyPlayerMode() {
+        if (binding == null) {
+            return;
+        }
+        stickyPlayerEnabled = PreferenceManager.getDefaultSharedPreferences(activity)
+                .getBoolean(getString(R.string.pin_video_to_top_key), true)
+                && !DeviceUtils.isLandscape(activity)
+                && !isFullscreen();
+        moveThumbnailTo(stickyPlayerEnabled
+                ? binding.stickyPlayerContainer
+                : binding.detailThumbnailContainer);
+        binding.stickyPlayerContainer.setVisibility(
+                stickyPlayerEnabled ? View.VISIBLE : View.GONE);
+        updateStickyPlayerLayout(binding.detailThumbnailRootLayout.getHeight());
+    }
+
+    private void moveThumbnailTo(@NonNull final ViewGroup targetParent) {
+        final View root = binding.detailThumbnailRootLayout;
+        final ViewGroup currentParent = (ViewGroup) root.getParent();
+        if (currentParent == targetParent) {
+            return;
+        }
+        if (currentParent != null) {
+            currentParent.removeView(root);
+        }
+        targetParent.addView(root);
+    }
+
+    /**
+     * The pinned player covers the top of the page, so the page starts below it.
+     *
+     * @param playerHeight the current height of the player/thumbnail view in pixels
+     */
+    private void updateStickyPlayerLayout(final int playerHeight) {
+        if (binding == null) {
+            return;
+        }
+        final int height = Math.max(playerHeight,
+                binding.detailThumbnailImageView.getMinimumHeight());
+        final ViewGroup.LayoutParams stickyParams =
+                binding.stickyPlayerContainer.getLayoutParams();
+        if (stickyParams != null) {
+            final int stickyHeight = stickyPlayerEnabled ? height : 0;
+            if (stickyParams.height != stickyHeight) {
+                stickyParams.height = stickyHeight;
+                binding.stickyPlayerContainer.setLayoutParams(stickyParams);
+            }
+        }
+        final ViewGroup.LayoutParams mainContentParams =
+                binding.detailMainContent.getLayoutParams();
+        // Only on phones the page is drawn below the sticky container; the tablet layout has
+        // the page in a row next to the related items.
+        final int topMargin = stickyPlayerEnabled
+                && mainContentParams instanceof FrameLayout.LayoutParams
+                ? height
+                : 0;
+        if (mainContentParams instanceof ViewGroup.MarginLayoutParams) {
+            final ViewGroup.MarginLayoutParams marginParams =
+                    (ViewGroup.MarginLayoutParams) mainContentParams;
+            if (marginParams.topMargin != topMargin) {
+                marginParams.topMargin = topMargin;
+                binding.detailMainContent.setLayoutParams(marginParams);
+            }
+        }
     }
 
     private void showContent() {
@@ -2016,6 +2089,7 @@ public final class VideoDetailFragment
         scrollToTop();
 
         tryAddVideoPlayerView();
+        updateStickyPlayerMode();
     }
 
     @Override
