@@ -18,7 +18,7 @@
 </p>
 
 <hr>
-<p align="center"><a href="#screenshots">Screenshots</a> &bull; <a href="#supported-services">Supported Services</a> &bull; <a href="#description">Description</a> &bull; <a href="#features">Features</a> &bull; <a href="#installation-and-updates">Installation and updates</a> &bull; <a href="#contribution">Contribution</a> &bull; <a href="#donate">Donate</a> &bull; <a href="#license">License</a></p>
+<p align="center"><a href="#fork-changes-over-stock-newpipe">Fork Changes</a> &bull; <a href="#screenshots">Screenshots</a> &bull; <a href="#supported-services">Supported Services</a> &bull; <a href="#description">Description</a> &bull; <a href="#features">Features</a> &bull; <a href="#installation-and-updates">Installation and updates</a> &bull; <a href="#contribution">Contribution</a> &bull; <a href="#donate">Donate</a> &bull; <a href="#license">License</a></p>
 <p align="center"><a href="https://newpipe.net">Website</a> &bull; <a href="https://newpipe.net/blog/">Blog</a> &bull; <a href="https://newpipe.net/FAQ/">FAQ</a> &bull; <a href="https://newpipe.net/press/">Press</a></p>
 <hr>
 
@@ -30,6 +30,18 @@
 > <b>PUTTING NEWPIPE, OR ANY FORK OF IT, INTO THE GOOGLE PLAY STORE VIOLATES THEIR TERMS AND CONDITIONS.</b>
 >
 > <b>"NewPipe" IS A REGISTERED WORD MARK SUBJECT TO [ITS TRADEMARK POLICY](https://newpipe-ev.de/policy/trademark/). INFRINGING APPLICATIONS WILL NOT BE TOLERATED.</b>
+
+## Fork Changes Over Stock NewPipe
+
+This fork includes the following additions and modifications on top of upstream NewPipe (on branch `feat/local-recommendations`):
+
+* **Local Recommendations Tab** ([write-up](/doc/LOCAL_RECOMMENDATIONS.md)): Adds a **Recommended** main-page tab (`Tab.Type.RECOMMENDED`) that builds a personalized feed 100% on-device from your watch history — featuring diverse seed selection with binge-watch protection (max 2 seeds per channel), bounded parallel fetching, `StreamItemFilterHelper` filtering, recency + co-occurrence scoring, channel diversity capping, pull-to-refresh, and a 2-hour memory + JSON disk cache (`local_recommendations_cache.json`) for fast cold starts.
+* **SponsorBlock Integration** ([write-up](/doc/SPONSORBLOCK_PORT.md)): Ported from PipePipe to automatically skip or highlight sponsored segments and other categories.
+* **Content Filters** ([write-up](/doc/CONTENT_FILTERS_PORT.md)): Ported from PipePipe to filter out Shorts, Paid, and Upcoming items across feeds (including What's New and Local Recommendations).
+* **Fullscreen Screen Lock** ([write-up](/doc/SCREEN_LOCK_PORT.md)): Ported from PipePipe with bottom-sheet interception disabled when the player screen is locked.
+* **Pin Video to Top** ([write-up](/doc/PIN_VIDEO_TO_TOP_PORT.md)): Ported from PipePipe.
+* **History UI**: Hides watch count from history page items.
+* **Side-by-Side Install & ABI**: Changed `applicationId` so the fork installs alongside stock NewPipe and targets `arm64-v8a`.
 
 ## Screenshots
 
