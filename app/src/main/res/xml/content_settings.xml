@@ -199,5 +199,11 @@
             app:singleLineTitle="false"
             app:iconSpaceReserved="false" />
 
+        <Preference
+            android:key="@string/blocked_channels_key"
+            android:title="@string/blocked_channels_title"
+            app:singleLineTitle="false"
+            app:iconSpaceReserved="false" />
+
     </PreferenceCategory>
 </PreferenceScreen>

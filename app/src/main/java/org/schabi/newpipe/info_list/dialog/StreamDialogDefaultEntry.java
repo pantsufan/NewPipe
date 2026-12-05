@@ -7,9 +7,11 @@ import static org.schabi.newpipe.util.SparseItemUtil.fetchUploaderUrlIfSparse;
 
 import android.content.Context;
 import android.net.Uri;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.StringRes;
+import androidx.appcompat.app.AlertDialog;
 
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.database.stream.model.StreamEntity;
@@ -17,10 +19,12 @@ import org.schabi.newpipe.download.DownloadDialog;
 import org.schabi.newpipe.error.ErrorInfo;
 import org.schabi.newpipe.error.ErrorUtil;
 import org.schabi.newpipe.error.UserAction;
+import org.schabi.newpipe.fragments.list.BaseListFragment;
 import org.schabi.newpipe.local.dialog.PlaylistAppendDialog;
 import org.schabi.newpipe.local.dialog.PlaylistDialog;
 import org.schabi.newpipe.local.history.HistoryRecordManager;
 import org.schabi.newpipe.util.NavigationHelper;
+import org.schabi.newpipe.util.StreamItemFilterHelper;
 import org.schabi.newpipe.util.external_communication.KoreUtils;
 import org.schabi.newpipe.util.external_communication.ShareUtils;
 
@@ -48,6 +52,37 @@ public enum StreamDialogDefaultEntry {
     SHOW_CHANNEL_DETAILS(R.string.show_channel_details, (fragment, item) ->
             fetchUploaderUrlIfSparse(fragment.requireContext(), item.getServiceId(), item.getUrl(),
                     item.getUploaderUrl(), url -> openChannelFragment(fragment, item, url))
+    ),
+
+    BLOCK_CHANNEL(R.string.block_channel, (fragment, item) ->
+            fetchUploaderUrlIfSparse(fragment.requireContext(), item.getServiceId(), item.getUrl(),
+                    item.getUploaderUrl(), url -> {
+                        if (!fragment.isAdded() || url == null || url.trim().isEmpty()) {
+                            return;
+                        }
+                        final Context ctx = fragment.requireContext();
+                        final String channelName = item.getUploaderName() != null
+                                && !item.getUploaderName().trim().isEmpty()
+                                ? item.getUploaderName().trim()
+                                : url;
+                        new AlertDialog.Builder(ctx)
+                                .setTitle(R.string.block_channel_confirm_title)
+                                .setMessage(ctx.getString(
+                                        R.string.block_channel_confirm_message, channelName))
+                                .setPositiveButton(R.string.block_channel, (dialog, which) -> {
+                                    StreamItemFilterHelper.blockChannel(
+                                            ctx, item.getServiceId(), url, item.getUploaderName());
+                                    Toast.makeText(ctx, ctx.getString(
+                                            R.string.channel_blocked_toast, channelName),
+                                            Toast.LENGTH_SHORT).show();
+                                    if (fragment instanceof BaseListFragment<?, ?>) {
+                                        ((BaseListFragment<?, ?>) fragment)
+                                                .removeBlockedChannelItems();
+                                    }
+                                })
+                                .setNegativeButton(R.string.cancel, null)
+                                .show();
+                    })
     ),
 
     /**

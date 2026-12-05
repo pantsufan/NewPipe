@@ -37,7 +37,7 @@ This fork includes the following additions and modifications on top of upstream 
 
 * **Local Recommendations Tab** ([write-up](/doc/LOCAL_RECOMMENDATIONS.md)): Adds a **Recommended** main-page tab (`Tab.Type.RECOMMENDED`) that builds a personalized feed 100% on-device from your watch history — featuring diverse seed selection with binge-watch protection (max 2 seeds per channel), bounded parallel fetching, `StreamItemFilterHelper` filtering, recency + co-occurrence scoring, channel diversity capping, pull-to-refresh, and a 2-hour memory + JSON disk cache (`local_recommendations_cache.json`) for fast cold starts.
 * **SponsorBlock Integration** ([write-up](/doc/SPONSORBLOCK_PORT.md)): Ported from PipePipe to automatically skip or highlight sponsored segments and other categories.
-* **Content Filters** ([write-up](/doc/CONTENT_FILTERS_PORT.md)): Ported from PipePipe to filter out Shorts, Paid, and Upcoming items across feeds (including What's New and Local Recommendations).
+* **Content Filters & Channel Blocking** ([write-up](/doc/CONTENT_FILTERS_PORT.md)): Ported from PipePipe to filter out Shorts, Paid, and Upcoming items across feeds (including What's New and Local Recommendations), plus global **Block channel** (long-press menu with instant list removal and **Settings > Content > Blocked channels** manager).
 * **Fullscreen Screen Lock** ([write-up](/doc/SCREEN_LOCK_PORT.md)): Ported from PipePipe with bottom-sheet interception disabled when the player screen is locked.
 * **Pin Video to Top** ([write-up](/doc/PIN_VIDEO_TO_TOP_PORT.md)): Ported from PipePipe.
 * **History UI**: Hides watch count from history page items.

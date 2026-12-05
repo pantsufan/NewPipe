@@ -9,6 +9,7 @@ import android.provider.Settings;
 import android.util.Log;
 import android.widget.Toast;
 
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatDelegate;
 import androidx.core.os.LocaleListCompat;
 import androidx.preference.Preference;
@@ -18,10 +19,14 @@ import org.schabi.newpipe.R;
 import org.schabi.newpipe.extractor.NewPipe;
 import org.schabi.newpipe.player.helper.PlayerHelper;
 import org.schabi.newpipe.util.Localization;
+import org.schabi.newpipe.util.StreamItemFilterHelper;
 import org.schabi.newpipe.util.image.ImageStrategy;
 import org.schabi.newpipe.util.image.PreferredImageQuality;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import coil3.SingletonImageLoader;
 
@@ -36,6 +41,7 @@ public class ContentSettingsFragment extends BasePreferenceFragment {
 
         setupAppLanguagePreferences();
         setupImageQualityPref();
+        setupBlockedChannelsPref();
     }
 
     private void setupAppLanguagePreferences() {
@@ -82,6 +88,56 @@ public class ContentSettingsFragment extends BasePreferenceFragment {
                         .show();
                 return true;
             });
+    }
+
+    private void setupBlockedChannelsPref() {
+        final Preference blockedPref = requirePreference(R.string.blocked_channels_key);
+        updateBlockedChannelsSummary(blockedPref);
+        blockedPref.setOnPreferenceClickListener(preference -> {
+            showBlockedChannelsDialog(blockedPref);
+            return true;
+        });
+    }
+
+    private void updateBlockedChannelsSummary(final Preference blockedPref) {
+        final int count = StreamItemFilterHelper.getBlockedChannels(requireContext()).size();
+        if (count == 0) {
+            blockedPref.setSummary(R.string.blocked_channels_none);
+        } else {
+            blockedPref.setSummary(getResources().getQuantityString(
+                    R.plurals.blocked_channels_count, count, count));
+        }
+    }
+
+    private void showBlockedChannelsDialog(final Preference blockedPref) {
+        final Context ctx = requireContext();
+        final Map<String, String> blocked = StreamItemFilterHelper.getBlockedChannels(ctx);
+        if (blocked.isEmpty()) {
+            Toast.makeText(ctx, R.string.blocked_channels_none, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final List<String> keys = new ArrayList<>(blocked.keySet());
+        final String[] names = blocked.values().toArray(new String[0]);
+        new AlertDialog.Builder(ctx)
+                .setTitle(R.string.blocked_channels_title)
+                .setItems(names, (dialog, which) -> {
+                    final String key = keys.get(which);
+                    final String name = names[which];
+                    StreamItemFilterHelper.unblockChannel(ctx, key);
+                    updateBlockedChannelsSummary(blockedPref);
+                    Toast.makeText(ctx, getString(
+                            R.string.blocked_channels_unblocked_toast, name),
+                            Toast.LENGTH_SHORT).show();
+                    if (!StreamItemFilterHelper.getBlockedChannels(ctx).isEmpty()) {
+                        showBlockedChannelsDialog(blockedPref);
+                    }
+                })
+                .setNeutralButton(R.string.blocked_channels_clear_all, (dialog, which) -> {
+                    StreamItemFilterHelper.clearBlockedChannels(ctx);
+                    updateBlockedChannelsSummary(blockedPref);
+                })
+                .setPositiveButton(R.string.ok, null)
+                .show();
     }
 
     @Override

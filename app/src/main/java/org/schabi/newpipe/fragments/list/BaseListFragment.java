@@ -31,6 +31,7 @@ import org.schabi.newpipe.info_list.dialog.InfoItemDialog;
 import org.schabi.newpipe.util.NavigationHelper;
 import org.schabi.newpipe.util.OnClickGesture;
 import org.schabi.newpipe.util.StateSaver;
+import org.schabi.newpipe.util.StreamItemFilterHelper;
 import org.schabi.newpipe.util.ThemeHelper;
 import org.schabi.newpipe.views.SuperScrollLayoutManager;
 
@@ -457,6 +458,23 @@ public abstract class BaseListFragment<I, N> extends BaseStateFragment<I>
                 infoListAdapter.showFooter(show);
             }
         });
+    }
+
+    /**
+     * Removes any items belonging to blocked channels from the current list adapter.
+     */
+    public void removeBlockedChannelItems() {
+        if (infoListAdapter == null || getContext() == null) {
+            return;
+        }
+        final List<InfoItem> items = infoListAdapter.getItemsList();
+        if (items.removeIf(
+                item -> !StreamItemFilterHelper.shouldKeepItem(requireContext(), item))) {
+            infoListAdapter.notifyDataSetChanged();
+            if (items.isEmpty()) {
+                showEmptyState();
+            }
+        }
     }
 
     @Override

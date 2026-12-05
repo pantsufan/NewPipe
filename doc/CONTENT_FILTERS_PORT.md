@@ -1,6 +1,6 @@
-# Porting Content Filters (Short Videos, Paid Content, Upcoming Items) from PipePipe to NewPipe
+# Porting Content Filters (Short Videos, Paid Content, Upcoming Items, Channel Blocking) from PipePipe to NewPipe
 
-This document explains how the **Filter short videos**, **Filter paid content**, and **Filter upcoming items** features were located in **PipePipe**, adapted to **NewPipe**'s architecture, and verified.
+This document explains how the **Filter short videos**, **Filter paid content**, **Filter upcoming items**, and **Global Channel Blocking** features were located in **PipePipe**, adapted to **NewPipe**'s architecture, and verified.
 
 ---
 
@@ -33,9 +33,13 @@ This document explains how the **Filter short videos**, **Filter paid content**,
 ## 3. Files Added & Modified
 
 - **`app/src/main/java/org/schabi/newpipe/util/StreamItemFilterHelper.java`**
-  - `shouldKeepItem(Context, InfoItem)`: Evaluates `StreamInfoItem`s against `filter_shorts_key`, `filter_paid_contents_key`, and `filter_future_items_key`. Non-stream items (channels, playlists) always pass through. Also records known short (`known_short_stream_keys`) and paid/members-only (`known_paid_stream_keys`) stream keys in `SharedPreferences`.
-  - `shouldKeepStreamEntity(Context, StreamEntity)`: Filters stored Room `StreamEntity` items for **What's New** using remembered short/paid keys and `uploadDate`.
+  - `shouldKeepItem(Context, InfoItem)`: Evaluates `StreamInfoItem`s against `filter_shorts_key`, `filter_paid_contents_key`, `filter_future_items_key`, and blocked channels (`blocked_channels_json`). Also filters `ChannelInfoItem`s against the blocked channels list. Records known short (`known_short_stream_keys`) and paid/members-only (`known_paid_stream_keys`) stream keys in `SharedPreferences`.
+  - `shouldKeepStreamEntity(Context, StreamEntity)`: Filters stored Room `StreamEntity` items for **What's New** using remembered short/paid keys, `uploadDate`, and blocked channels (`getUploaderUrl()`).
+  - `blockChannel()`, `unblockChannel()`, `clearBlockedChannels()`, `getBlockedChannels()`, `isChannelBlocked()`: Persist blocked channels (`serviceId:uploaderUrl` → display name) in `SharedPreferences` (`blocked_channels_json`) via `com.grack.nanojson` with an in-memory map cache.
   - `filterItems(Context, List<I>)`: Filters lists of `InfoItem`s cleanly via Java streams.
+- **Long-Press "Block channel" & Instant Removal**:
+  - `app/src/main/java/org/schabi/newpipe/info_list/dialog/StreamDialogDefaultEntry.java` & `InfoItemDialog.java`: Added `BLOCK_CHANNEL` to `addDefaultEndEntries()` with a confirmation dialog and `fetchUploaderUrlIfSparse()` fallback.
+  - `app/src/main/java/org/schabi/newpipe/fragments/list/BaseListFragment.java`: Added `removeBlockedChannelItems()` so blocking a channel immediately removes its items from the active list adapter (Recommended, Search, Related, Kiosk, etc.).
 - **Stream List & Feed Hooks**:
   - `app/src/main/java/org/schabi/newpipe/fragments/list/BaseListInfoFragment.java`: Filters `result.getRelatedItems()` in `handleResult()` and `result.getItems()` in `handleNextItems()` (covers channel tabs, playlists, kiosks, and related items).
   - `app/src/main/java/org/schabi/newpipe/fragments/list/search/SearchFragment.java`: Filters `result.getRelatedItems()` in `handleResult()` and `result.getItems()` in `handleNextItems()`.
@@ -43,9 +47,9 @@ This document explains how the **Filter short videos**, **Filter paid content**,
   - `app/src/main/java/org/schabi/newpipe/local/feed/FeedDatabaseManager.kt` & `app/src/main/java/org/schabi/newpipe/database/feed/dao/FeedDAO.kt`: Added `unlinkStreams()` / `unlinkStreamsByUrl()` to remove filtered items from `feed` and clean up orphan streams.
   - `app/src/main/java/org/schabi/newpipe/local/feed/FeedViewModel.kt`: Filters `listFromDB` with `StreamItemFilterHelper.shouldKeepStreamEntity(application, it.stream)` so **What's New** hides known paid/short/upcoming items immediately even before a refresh.
 - **Settings & Resources**:
-  - `app/src/main/res/xml/content_settings.xml` — Added **Content Filter** category with `filter_shorts_key`, `filter_paid_contents_key`, and `filter_future_items_key`.
+  - `app/src/main/res/xml/content_settings.xml` & `ContentSettingsFragment.java` — Added **Content Filter** category with `filter_shorts_key`, `filter_paid_contents_key`, `filter_future_items_key`, and `blocked_channels_key` (showing blocked count and opening a dialog to unblock individual channels or all).
   - `app/src/main/res/values/settings_keys.xml` — Added preference keys.
-  - `app/src/main/res/values/strings.xml` — Added category title and preference titles/summaries.
+  - `app/src/main/res/values/strings.xml` — Added category title, preference titles/summaries, block confirmation prompts, and blocked-channels dialog strings.
 
 ---
 
