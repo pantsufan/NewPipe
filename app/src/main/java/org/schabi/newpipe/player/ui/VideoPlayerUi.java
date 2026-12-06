@@ -621,7 +621,11 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
 
     private void updateEndTimeText() {
         if (isShowRemainingTimeEnabled()) {
-            final int remainingMs = Math.max(0, lastDurationMs - lastProgressMs);
+            final float speed = player.getPlaybackSpeed() > 0f
+                    ? player.getPlaybackSpeed()
+                    : 1.0f;
+            final int remainingMs = Math.round(
+                    Math.max(0, lastDurationMs - lastProgressMs) / speed);
             binding.playbackEndTime.setText("-" + getTimeString(remainingMs));
         } else {
             binding.playbackEndTime.setText(getTimeString(lastDurationMs));
@@ -1158,6 +1162,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
     public void onPlaybackParametersChanged(@NonNull final PlaybackParameters playbackParameters) {
         super.onPlaybackParametersChanged(playbackParameters);
         binding.playbackSpeed.setText(formatSpeed(playbackParameters.speed));
+        updateEndTimeText();
     }
 
     @Override
