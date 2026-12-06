@@ -189,6 +189,19 @@ public final class StreamItemFilterHelper {
         prefs.edit().putStringSet(prefKey, updated).apply();
     }
 
+    private static void forgetStreamKey(
+            @NonNull final SharedPreferences prefs,
+            @NonNull final String prefKey,
+            @NonNull final String streamKey) {
+        final Set<String> existing = prefs.getStringSet(prefKey, null);
+        if (existing == null || !existing.contains(streamKey)) {
+            return;
+        }
+        final Set<String> updated = new HashSet<>(existing);
+        updated.remove(streamKey);
+        prefs.edit().putStringSet(prefKey, updated).apply();
+    }
+
     /**
      * Checks whether the given {@link InfoItem} should be kept based on filter preferences.
      *
@@ -217,6 +230,8 @@ public final class StreamItemFilterHelper {
             if (prefs.getBoolean(context.getString(R.string.filter_shorts_key), false)) {
                 return false;
             }
+        } else {
+            forgetStreamKey(prefs, PREF_KNOWN_SHORTS, key);
         }
 
         final ContentAvailability availability = streamItem.getContentAvailability();
@@ -226,6 +241,9 @@ public final class StreamItemFilterHelper {
             if (prefs.getBoolean(context.getString(R.string.filter_paid_contents_key), false)) {
                 return false;
             }
+        } else if (availability == ContentAvailability.AVAILABLE) {
+            // Forget previously members-only/paid videos once they become free/public
+            forgetStreamKey(prefs, PREF_KNOWN_PAID, key);
         }
 
         if (prefs.getBoolean(context.getString(R.string.filter_future_items_key), true)) {
