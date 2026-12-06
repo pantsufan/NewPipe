@@ -1588,4 +1588,5 @@
     <string name="filter_future_items_key" translatable="false">filter_future_items_key</string>
     <string name="blocked_channels_key" translatable="false">blocked_channels_key</string>
     <string name="pin_video_to_top_key" translatable="false">pin_video_to_top_key</string>
+    <string name="ambient_mode_key" translatable="false">ambient_mode_key</string>
 </resources>
