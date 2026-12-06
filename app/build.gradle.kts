@@ -41,7 +41,7 @@ configure<ApplicationExtension> {
 
     defaultConfig {
         applicationId = "$NEWPIPE_APPLICATION_ID_OLD.custom"
-        resValue("string", "app_name", "NewPipe Custom")
+        resValue("string", "app_name", "MewPipe")
         minSdk {
             version = release(NEWPIPE_VERSION_SDK_MIN)
         }
