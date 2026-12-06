@@ -41,6 +41,7 @@ This fork includes the following additions and modifications on top of upstream 
 * **Fullscreen Screen Lock** ([write-up](/doc/SCREEN_LOCK_PORT.md)): Ported from PipePipe with bottom-sheet interception disabled when the player screen is locked.
 * **Pin Video to Top** ([write-up](/doc/PIN_VIDEO_TO_TOP_PORT.md)): Ported from PipePipe.
 * **Real-Time Ambient Mode** ([write-up](/doc/AMBIENT_MODE.md)): Samples live `SurfaceView` frames (API 26+, dark themes) to cast a smooth YouTube-style color glow behind the portrait video details header and a 3-band vertical gradient across fullscreen letterbox sidebars.
+* **Remaining Time Timestamp** ([write-up](/doc/REMAINING_TIME.md)): Shows live remaining time (`-MM:SS`) on the right-side player timestamp (tap to toggle total duration, with a **Settings > Video and Audio > Show remaining time** toggle, default ON).
 * **History UI**: Hides watch count from history page items.
 * **Side-by-Side Install & ABI**: Changed `applicationId` so the fork installs alongside stock NewPipe and targets `arm64-v8a`.
 

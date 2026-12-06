@@ -43,6 +43,7 @@ import androidx.appcompat.content.res.AppCompatResources;
 import androidx.appcompat.view.ContextThemeWrapper;
 import androidx.appcompat.widget.AppCompatImageButton;
 import androidx.appcompat.widget.PopupMenu;
+import androidx.preference.PreferenceManager;
 import androidx.core.graphics.BitmapCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.math.MathUtils;
@@ -119,6 +120,8 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
     protected PlayerBinding binding;
     private final Handler controlsVisibilityHandler = new Handler(Looper.getMainLooper());
     private boolean isLocked = false;
+    private int lastDurationMs = 0;
+    private int lastProgressMs = 0;
     private final Runnable hideUnlockButtonRunnable = () -> {
         if (binding != null) {
             binding.unlockButton.setVisibility(View.GONE);
@@ -214,6 +217,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
     abstract BasePlayerGestureListener buildGestureListener();
 
     protected void initListeners() {
+        binding.playbackEndTime.setOnClickListener(v -> toggleRemainingTime());
         binding.qualityTextView.setOnClickListener(makeOnClickListener(this::onQualityClicked));
         binding.audioTrackTextView.setOnClickListener(
                 makeOnClickListener(this::onAudioTracksClicked));
@@ -572,11 +576,15 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
      * @param currentProgress the current progress, in milliseconds
      */
     private void updatePlayBackElementsCurrentDuration(final int currentProgress) {
+        lastProgressMs = currentProgress;
         // Don't set seekbar progress while user is seeking
         if (player.getCurrentState() != STATE_PAUSED_SEEK) {
             binding.playbackSeekBar.setProgress(currentProgress);
         }
         binding.playbackCurrentTime.setText(getTimeString(currentProgress));
+        if (isShowRemainingTimeEnabled()) {
+            updateEndTimeText();
+        }
     }
 
     /**
@@ -585,13 +593,39 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
      * @param duration the video duration, in milliseconds
      */
     private void setVideoDurationToControls(final int duration) {
-        binding.playbackEndTime.setText(getTimeString(duration));
+        lastDurationMs = duration;
+        updateEndTimeText();
 
         binding.playbackSeekBar.setMax(duration);
         // This is important for Android TVs otherwise it would apply the default from
         // setMax/Min methods which is (max - min) / 20
         binding.playbackSeekBar.setKeyProgressIncrement(
                 PlayerHelper.retrieveSeekDurationFromPreferences(player));
+    }
+
+    private boolean isShowRemainingTimeEnabled() {
+        return PreferenceManager.getDefaultSharedPreferences(context)
+                .getBoolean(context.getString(R.string.show_remaining_time_key), true);
+    }
+
+    private void toggleRemainingTime() {
+        final String key = context.getString(R.string.show_remaining_time_key);
+        final boolean nextValue = !isShowRemainingTimeEnabled();
+        PreferenceManager.getDefaultSharedPreferences(context)
+                .edit()
+                .putBoolean(key, nextValue)
+                .apply();
+        updateEndTimeText();
+        showControlsThenHide();
+    }
+
+    private void updateEndTimeText() {
+        if (isShowRemainingTimeEnabled()) {
+            final int remainingMs = Math.max(0, lastDurationMs - lastProgressMs);
+            binding.playbackEndTime.setText("-" + getTimeString(remainingMs));
+        } else {
+            binding.playbackEndTime.setText(getTimeString(lastDurationMs));
+        }
     }
 
     @Override // seekbar listener
@@ -607,6 +641,10 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         }
 
         binding.currentDisplaySeek.setText(getTimeString(progress));
+        lastProgressMs = progress;
+        if (isShowRemainingTimeEnabled()) {
+            updateEndTimeText();
+        }
 
         // Seekbar Preview Thumbnail
         SeekbarPreviewThumbnailHelper
@@ -703,7 +741,9 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
             player.getExoPlayer().play();
         }
 
-        binding.playbackCurrentTime.setText(getTimeString(seekBar.getProgress()));
+        lastProgressMs = seekBar.getProgress();
+        binding.playbackCurrentTime.setText(getTimeString(lastProgressMs));
+        updateEndTimeText();
         animate(binding.currentDisplaySeek, false, 200, AnimationType.SCALE_AND_ALPHA);
         animate(binding.currentSeekbarPreviewThumbnail, false, 200, AnimationType.SCALE_AND_ALPHA);
         animate(binding.currentChapterTitle, false, 200, AnimationType.SCALE_AND_ALPHA);
