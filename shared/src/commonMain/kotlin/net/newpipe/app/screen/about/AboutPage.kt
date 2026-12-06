@@ -39,18 +39,18 @@ import net.newpipe.app.preview.ThemePreviewProvider
 import net.newpipe.app.theme.iconTVDPI
 import net.newpipe.app.theme.logoBackground
 import net.newpipe.app.theme.spaceLarge
+import net.newpipe.app.theme.spaceMedium
 import net.newpipe.app.theme.spaceXSmall
 import net.newpipe.app.theme.spaceXXSmall
 import newpipe.shared.generated.resources.Res
 import newpipe.shared.generated.resources.app_description
 import newpipe.shared.generated.resources.contribution_encouragement
 import newpipe.shared.generated.resources.contribution_title
-import newpipe.shared.generated.resources.donation_encouragement
-import newpipe.shared.generated.resources.donation_title
 import newpipe.shared.generated.resources.faq
 import newpipe.shared.generated.resources.faq_description
 import newpipe.shared.generated.resources.faq_title
-import newpipe.shared.generated.resources.give_back
+import newpipe.shared.generated.resources.fork_features_description
+import newpipe.shared.generated.resources.fork_features_title
 import newpipe.shared.generated.resources.ic_foreground
 import newpipe.shared.generated.resources.open_in_browser
 import newpipe.shared.generated.resources.privacy_policy_encouragement
@@ -115,7 +115,26 @@ fun AboutPageContent(
             }
         }
 
-        // Links about NewPipe
+        // MewPipe Fork Features
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(spaceMedium)
+            ) {
+                Text(
+                    text = stringResource(Res.string.fork_features_title),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Spacer(modifier = Modifier.height(spaceXXSmall))
+                Text(
+                    text = stringResource(Res.string.fork_features_description),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        }
+
+        // Links about MewPipe
         items(items = links, key = { link -> link.url }) { link ->
             LinkListItem(
                 link = link,
@@ -138,12 +157,6 @@ private fun defaultLinks() = listOf(
         description = stringResource(Res.string.contribution_encouragement),
         action = stringResource(Res.string.view_on_github),
         url = Constants.URL_GITHUB
-    ),
-    Link(
-        title = stringResource(Res.string.donation_title),
-        description = stringResource(Res.string.donation_encouragement),
-        action = stringResource(Res.string.give_back),
-        url = Constants.URL_DONATION
     ),
     Link(
         title = stringResource(Res.string.website_title),

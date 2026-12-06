@@ -43,6 +43,7 @@ This fork includes the following additions and modifications on top of upstream 
 * **Real-Time Ambient Mode** ([write-up](/doc/AMBIENT_MODE.md)): Samples live `SurfaceView` frames (API 26+, dark themes) to cast a smooth YouTube-style color glow behind the portrait video details header and a 3-band vertical gradient across fullscreen letterbox sidebars.
 * **Remaining Time Timestamp** ([write-up](/doc/REMAINING_TIME.md)): Shows live, playback-speed-adjusted remaining time (`-MM:SS`) on the right-side player timestamp (tap to toggle total duration, with a **Settings > Video and Audio > Show remaining time** toggle, default ON).
 * **MewPipe Branding** ([write-up](/doc/MEWPIPE_BRANDING.md)): Renames the release app label (`app_name`) to **MewPipe**.
+* **Drawer Cleanup & MewPipe About Page** ([write-up](/doc/DRAWER_AND_ABOUT_CUSTOMIZATION.md)): Removes the Kiosks section and **Donate** from the navigation drawer, rebrands the Compose **About** page to **MewPipe** without Donate, and lists all fork features there.
 * **History UI**: Hides watch count from history page items.
 * **Side-by-Side Install & ABI**: Changed `applicationId` so the fork installs alongside stock NewPipe and targets `arm64-v8a`.
 

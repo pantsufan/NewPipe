@@ -8,12 +8,14 @@
     <string name="navigate_back">Back</string>
 
     <!-- AboutScreen -->
-    <string name="title_activity_about">About NewPipe</string>
+    <string name="title_activity_about">About MewPipe</string>
     <string name="title_licenses">Third-party Licenses</string>
     <string name="license">By %1$s under %2$s</string>
     <string name="tab_about">About \u0026 FAQ</string>
     <string name="tab_licenses">Licenses</string>
-    <string name="app_description">Libre lightweight streaming on Android.</string>
+    <string name="app_description">A custom privacy-first NewPipe fork.</string>
+    <string name="fork_features_title">MewPipe Features</string>
+    <string name="fork_features_description">• Local Recommendations tab (100%% on-device, binge protection, disk cache)\n• Real-Time Ambient Mode in portrait and fullscreen\n• SponsorBlock integration\n• Content Filters (Shorts, Paid, Upcoming) &amp; Global Channel Blocking\n• Pin video to top &amp; Fullscreen screen lock\n• Speed-adjusted remaining time timestamp (tap to toggle)\n• Cleaner history UI without watch counts</string>
     <string name="contribution_title">Contribute</string>
     <string name="contribution_encouragement">Whether you have ideas of; translation, design changes, code cleaning, or real heavy code changes—help is always welcome. The more is done the better it gets!</string>
     <string name="view_on_github">View on GitHub</string>
