@@ -1,107 +1,85 @@
 package org.schabi.newpipe.views;
 
-import android.annotation.SuppressLint;
 import android.content.Context;
-import android.graphics.PorterDuff;
-import android.graphics.PorterDuffColorFilter;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.drawable.Drawable;
-import android.graphics.drawable.LayerDrawable;
 import android.util.AttributeSet;
 
+import androidx.annotation.NonNull;
 import androidx.appcompat.widget.AppCompatSeekBar;
-import androidx.core.content.ContextCompat;
 
 import java.util.ArrayList;
 
 public class MarkableSeekBar extends AppCompatSeekBar {
+    private static final float MARKER_HALF_HEIGHT_DP = 1.5f;
+
     public ArrayList<SeekBarMarker> seekBarMarkers = new ArrayList<>();
-    private Drawable originalProgressDrawable;
+    private final Paint markerPaint = new Paint();
 
     public MarkableSeekBar(final Context context) {
         super(context);
+        initMarkerPaint();
     }
 
     public MarkableSeekBar(final Context context, final AttributeSet attrs) {
         super(context, attrs);
+        initMarkerPaint();
     }
 
     public MarkableSeekBar(final Context context,
                            final AttributeSet attrs,
                            final int defStyleAttr) {
         super(context, attrs, defStyleAttr);
+        initMarkerPaint();
     }
 
-    @Override
-    public void setProgressDrawable(final Drawable d) {
-        super.setProgressDrawable(d);
-
-        // stored for when we draw (and potentially re-draw) markers
-        originalProgressDrawable = d;
-    }
-
-    @Override
-    protected void onSizeChanged(final int w, final int h, final int oldW, final int oldH) {
-        super.onSizeChanged(w, h, oldW, oldH);
-
-        // re-draw markers since the progress bar may have a different width
-        drawMarkers();
+    private void initMarkerPaint() {
+        markerPaint.setStyle(Paint.Style.FILL);
     }
 
     public void drawMarkers() {
-        if (seekBarMarkers.size() == 0) {
-            return;
-        }
-
-        // Markers are drawn like so:
-        //
-        //  - LayerDrawable (original drawable for the SeekBar)
-        //    - GradientDrawable (background)
-        //    - ScaleDrawable (secondaryProgress)
-        //    - ScaleDrawable (progress)
-        //    - LayerDrawable (we add our markers in a sub-LayerDrawable)
-        //      - Drawable (marker)
-        //      - Drawable (marker)
-        //      - Drawable (marker)
-        //      - etc...
-
-        final int width = getMeasuredWidth() - (getPaddingStart() + getPaddingEnd());
-
-        LayerDrawable layerDrawable = (LayerDrawable) originalProgressDrawable;
-
-        final ArrayList<Drawable> markerDrawables = new ArrayList<>();
-        markerDrawables.add(layerDrawable);
-
-        for (final SeekBarMarker seekBarMarker : seekBarMarkers) {
-            @SuppressLint("PrivateResource")
-            final Drawable markerDrawable =
-                    ContextCompat.getDrawable(
-                            getContext(),
-                            androidx.appcompat.R.drawable.abc_scrubber_primary_mtrl_alpha);
-
-            final PorterDuffColorFilter colorFilter =
-                    new PorterDuffColorFilter(seekBarMarker.color, PorterDuff.Mode.SRC_IN);
-
-            assert markerDrawable != null;
-            markerDrawable.setColorFilter(colorFilter);
-
-            markerDrawables.add(markerDrawable);
-        }
-
-        layerDrawable = new LayerDrawable(markerDrawables.toArray(new Drawable[0]));
-
-        for (int i = 1; i < layerDrawable.getNumberOfLayers(); i++) {
-            final SeekBarMarker seekBarMarker = seekBarMarkers.get(i - 1);
-            final int l = (int) (width * seekBarMarker.percentStart);
-            final int r = (int) (width * (1.0 - seekBarMarker.percentEnd));
-
-            layerDrawable.setLayerInset(i, l, 0, r, 0);
-        }
-
-        super.setProgressDrawable(layerDrawable);
+        invalidate();
     }
 
     public void clearMarkers() {
         seekBarMarkers.clear();
-        super.setProgressDrawable(originalProgressDrawable);
+        invalidate();
+    }
+
+    @Override
+    protected void onDraw(@NonNull final Canvas canvas) {
+        super.onDraw(canvas);
+        if (seekBarMarkers.isEmpty()) {
+            return;
+        }
+
+        final int paddingLeft = getPaddingLeft();
+        final float trackWidth = getWidth() - paddingLeft - getPaddingRight();
+        if (trackWidth <= 0) {
+            return;
+        }
+
+        final float density = getResources().getDisplayMetrics().density;
+        final float halfHeight = MARKER_HALF_HEIGHT_DP * density;
+        final float centerY = getPaddingTop()
+                + (getHeight() - getPaddingTop() - getPaddingBottom()) / 2f;
+        final float top = centerY - halfHeight;
+        final float bottom = centerY + halfHeight;
+
+        for (final SeekBarMarker marker : seekBarMarkers) {
+            markerPaint.setColor(marker.color);
+            final float left = paddingLeft + (float) (trackWidth * marker.percentStart);
+            final float right = paddingLeft + (float) (trackWidth * marker.percentEnd);
+            canvas.drawRect(left, top, right, bottom, markerPaint);
+        }
+
+        final Drawable thumb = getThumb();
+        if (thumb != null) {
+            final int thumbSave = canvas.save();
+            canvas.translate(paddingLeft - getThumbOffset(), getPaddingTop());
+            thumb.draw(canvas);
+            canvas.restoreToCount(thumbSave);
+        }
     }
 }

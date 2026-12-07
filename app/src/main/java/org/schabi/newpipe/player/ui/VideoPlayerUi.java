@@ -22,6 +22,8 @@ import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.LayerDrawable;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
@@ -193,8 +195,28 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
 
         binding.playbackSeekBar.getThumb()
                 .setColorFilter(new PorterDuffColorFilter(Color.RED, PorterDuff.Mode.SRC_IN));
-        binding.playbackSeekBar.getProgressDrawable()
-                .setColorFilter(new PorterDuffColorFilter(Color.RED, PorterDuff.Mode.MULTIPLY));
+        final Drawable progressDrawable = binding.playbackSeekBar.getProgressDrawable();
+        if (progressDrawable instanceof LayerDrawable) {
+            final LayerDrawable layers = (LayerDrawable) progressDrawable;
+            final Drawable bgLayer = layers.findDrawableByLayerId(android.R.id.background);
+            if (bgLayer != null) {
+                bgLayer.setColorFilter(
+                        new PorterDuffColorFilter(0x55FFFFFF, PorterDuff.Mode.SRC_IN));
+            }
+            final Drawable secLayer = layers.findDrawableByLayerId(android.R.id.secondaryProgress);
+            if (secLayer != null) {
+                secLayer.setColorFilter(
+                        new PorterDuffColorFilter(0xB3FFFFFF, PorterDuff.Mode.SRC_IN));
+            }
+            final Drawable progLayer = layers.findDrawableByLayerId(android.R.id.progress);
+            if (progLayer != null) {
+                progLayer.setColorFilter(
+                        new PorterDuffColorFilter(Color.RED, PorterDuff.Mode.SRC_IN));
+            }
+        } else if (progressDrawable != null) {
+            progressDrawable.setColorFilter(
+                    new PorterDuffColorFilter(Color.RED, PorterDuff.Mode.MULTIPLY));
+        }
 
         final ContextThemeWrapper themeWrapper = new ContextThemeWrapper(context,
                 R.style.DarkPopupMenu);
@@ -557,10 +579,8 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         if (player.getCurrentState() != STATE_PAUSED) {
             updatePlayBackElementsCurrentDuration(currentProgress);
         }
-        if (player.isLoading() || bufferPercent > 90) {
-            binding.playbackSeekBar.setSecondaryProgress(
-                    (int) (binding.playbackSeekBar.getMax() * ((float) bufferPercent / 100)));
-        }
+        binding.playbackSeekBar.setSecondaryProgress(
+                (int) (binding.playbackSeekBar.getMax() * ((float) bufferPercent / 100)));
         if (DEBUG && bufferPercent % 20 == 0) { //Limit log
             Log.d(TAG, "notifyProgressUpdateToListeners() called with: "
                     + "isVisible = " + isControlsVisible() + ", "
