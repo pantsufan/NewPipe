@@ -19,10 +19,12 @@ import androidx.recyclerview.widget.RecyclerView;
 import androidx.viewbinding.ViewBinding;
 
 import org.schabi.newpipe.R;
+import org.schabi.newpipe.database.LocalItem;
 import org.schabi.newpipe.databinding.PignateFooterBinding;
 import org.schabi.newpipe.fragments.BaseStateFragment;
 import org.schabi.newpipe.fragments.list.ListViewContract;
 import org.schabi.newpipe.info_list.ItemViewMode;
+import org.schabi.newpipe.util.InPageSearchHelper;
 
 import static org.schabi.newpipe.ktx.ViewUtils.animate;
 import static org.schabi.newpipe.ktx.ViewUtils.animateHideRecyclerViewAllowingScrolling;
@@ -55,6 +57,8 @@ public abstract class BaseLocalListFragment<I, N> extends BaseStateFragment<I>
     protected LocalItemListAdapter itemListAdapter;
     protected RecyclerView itemsList;
     private int updateFlags = 0;
+    private final InPageSearchHelper<LocalItem> inPageSearchHelper =
+            new InPageSearchHelper<>(InPageSearchHelper::matchesLocalItem);
 
     /*//////////////////////////////////////////////////////////////////////////
     // Lifecycle - Creation
@@ -162,11 +166,18 @@ public abstract class BaseLocalListFragment<I, N> extends BaseStateFragment<I>
         }
 
         final ActionBar supportActionBar = activity.getSupportActionBar();
-        if (supportActionBar == null) {
-            return;
+        if (supportActionBar != null) {
+            supportActionBar.setDisplayShowTitleEnabled(true);
         }
-
-        supportActionBar.setDisplayShowTitleEnabled(true);
+        inPageSearchHelper.onCreateOptionsMenu(
+                requireContext(),
+                menu,
+                () -> itemListAdapter != null ? itemListAdapter.getItemsList() : null,
+                () -> {
+                    if (itemListAdapter != null) {
+                        itemListAdapter.notifyDataSetChanged();
+                    }
+                });
     }
 
     /*//////////////////////////////////////////////////////////////////////////
@@ -175,6 +186,7 @@ public abstract class BaseLocalListFragment<I, N> extends BaseStateFragment<I>
 
     @Override
     public void onDestroyView() {
+        inPageSearchHelper.reset();
         super.onDestroyView();
         itemsList = null;
         itemListAdapter = null;
@@ -186,6 +198,7 @@ public abstract class BaseLocalListFragment<I, N> extends BaseStateFragment<I>
 
     @Override
     public void startLoading(final boolean forceLoad) {
+        inPageSearchHelper.reset();
         super.startLoading(forceLoad);
         resetFragment();
     }

@@ -28,6 +28,7 @@ import org.schabi.newpipe.fragments.OnScrollBelowItemsListener;
 import org.schabi.newpipe.info_list.InfoListAdapter;
 import org.schabi.newpipe.info_list.ItemViewMode;
 import org.schabi.newpipe.info_list.dialog.InfoItemDialog;
+import org.schabi.newpipe.util.InPageSearchHelper;
 import org.schabi.newpipe.util.NavigationHelper;
 import org.schabi.newpipe.util.OnClickGesture;
 import org.schabi.newpipe.util.StateSaver;
@@ -55,6 +56,8 @@ public abstract class BaseListFragment<I, N> extends BaseStateFragment<I>
     protected InfoListAdapter infoListAdapter;
     protected RecyclerView itemsList;
     private int focusedPosition = -1;
+    private final InPageSearchHelper<InfoItem> inPageSearchHelper =
+            new InPageSearchHelper<>(InPageSearchHelper::matchesInfoItem);
 
     /*//////////////////////////////////////////////////////////////////////////
     // LifeCycle
@@ -412,6 +415,26 @@ public abstract class BaseListFragment<I, N> extends BaseStateFragment<I>
             supportActionBar.setDisplayShowTitleEnabled(true);
             supportActionBar.setDisplayHomeAsUpEnabled(!useAsFrontPage);
         }
+        if (supportsInPageSearch()) {
+            inPageSearchHelper.onCreateOptionsMenu(
+                    requireContext(),
+                    menu,
+                    () -> infoListAdapter != null ? infoListAdapter.getItemsList() : null,
+                    () -> {
+                        if (infoListAdapter != null) {
+                            infoListAdapter.notifyDataSetChanged();
+                        }
+                    });
+        }
+    }
+
+    /**
+     * Whether this list fragment should expose the "Search in page" toolbar filter.
+     *
+     * @return {@code true} by default
+     */
+    protected boolean supportsInPageSearch() {
+        return true;
     }
 
     /*//////////////////////////////////////////////////////////////////////////
@@ -420,6 +443,7 @@ public abstract class BaseListFragment<I, N> extends BaseStateFragment<I>
 
     @Override
     protected void startLoading(final boolean forceLoad) {
+        inPageSearchHelper.reset();
         useInitialItemListLoadScrollListener();
         super.startLoading(forceLoad);
     }

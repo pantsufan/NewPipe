@@ -164,6 +164,11 @@ public class SearchFragment extends BaseListFragment<SearchInfo, ListExtractor.I
     private SuggestionListAdapter suggestionListAdapter;
     private HistoryRecordManager historyRecordManager;
 
+    @Override
+    protected boolean supportsInPageSearch() {
+        return false;
+    }
+
     /*//////////////////////////////////////////////////////////////////////////
     // Views
     //////////////////////////////////////////////////////////////////////////*/
