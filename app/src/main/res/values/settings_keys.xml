@@ -1590,4 +1590,5 @@
     <string name="pin_video_to_top_key" translatable="false">pin_video_to_top_key</string>
     <string name="ambient_mode_key" translatable="false">ambient_mode_key</string>
     <string name="show_remaining_time_key" translatable="false">show_remaining_time_key</string>
+    <string name="warm_colors_key" translatable="false">warm_colors_key</string>
 </resources>

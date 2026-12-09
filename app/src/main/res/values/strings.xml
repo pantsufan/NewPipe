@@ -1022,6 +1022,8 @@
     <string name="ambient_mode_summary">Cast a subtle real-time color glow from the video player in dark themes (Android 8.0+)</string>
     <string name="show_remaining_time_title">Show remaining time</string>
     <string name="show_remaining_time_summary">Display remaining time instead of total duration on the player timestamp (tap timestamp to toggle)</string>
+    <string name="warm_colors_title">Warm colors (less blue light)</string>
+    <string name="warm_colors_summary">Reduce blue light on the video player for more comfortable night viewing</string>
     <string name="tab_recommended">Recommended</string>
     <string name="recommended_empty_message">Watch some videos to get local recommendations</string>
 </resources>

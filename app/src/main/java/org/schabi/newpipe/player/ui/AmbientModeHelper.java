@@ -10,6 +10,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.PixelCopy;
 import android.view.SurfaceView;
+import android.view.TextureView;
 import android.view.View;
 import android.view.animation.DecelerateInterpolator;
 
@@ -50,7 +51,7 @@ public final class AmbientModeHelper {
     @Nullable
     private Supplier<View> fullscreenBackdropSupplier;
     @Nullable
-    private Supplier<SurfaceView> surfaceSupplier;
+    private Supplier<View> surfaceSupplier;
     @Nullable
     private Supplier<Boolean> canSampleSupplier;
     @Nullable
@@ -104,7 +105,7 @@ public final class AmbientModeHelper {
      */
     public void attach(@NonNull final View ambientView,
                        @NonNull final Supplier<View> fullscreenBackdrop,
-                       @NonNull final Supplier<SurfaceView> surfaceProvider,
+                       @NonNull final Supplier<View> surfaceProvider,
                        @NonNull final Supplier<Boolean> samplingAllowed,
                        @NonNull final Supplier<Boolean> fullscreenProvider) {
         this.targetView = ambientView;
@@ -233,20 +234,36 @@ public final class AmbientModeHelper {
             stopSampling();
             return;
         }
-        final SurfaceView surfaceView = surfaceSupplier != null ? surfaceSupplier.get() : null;
-        if (surfaceView == null
-                || surfaceView.getVisibility() != View.VISIBLE
-                || surfaceView.getWidth() <= 0
-                || surfaceView.getHeight() <= 0
-                || !surfaceView.getHolder().getSurface().isValid()) {
+        final View videoView = surfaceSupplier != null ? surfaceSupplier.get() : null;
+        if (videoView == null
+                || videoView.getVisibility() != View.VISIBLE
+                || videoView.getWidth() <= 0
+                || videoView.getHeight() <= 0) {
             return;
         }
         if (sampleBitmap == null || sampleBitmap.isRecycled()) {
             sampleBitmap = Bitmap.createBitmap(
                     SAMPLE_WIDTH, SAMPLE_HEIGHT, Bitmap.Config.ARGB_8888);
         }
-        isCopyPending = true;
-        requestPixelCopy(surfaceView, sampleBitmap);
+        if (videoView instanceof TextureView) {
+            final TextureView textureView = (TextureView) videoView;
+            if (!textureView.isAvailable()) {
+                return;
+            }
+            textureView.getBitmap(sampleBitmap);
+            final int[] zoneColors = extractZoneColors(sampleBitmap);
+            targetFsTopColor = zoneColors[1];
+            targetFsMidColor = zoneColors[2];
+            targetFsBotColor = zoneColors[3];
+            transitionToColor(zoneColors[0]);
+        } else if (videoView instanceof SurfaceView) {
+            final SurfaceView surfaceView = (SurfaceView) videoView;
+            if (!surfaceView.getHolder().getSurface().isValid()) {
+                return;
+            }
+            isCopyPending = true;
+            requestPixelCopy(surfaceView, sampleBitmap);
+        }
     }
 
     @RequiresApi(api = Build.VERSION_CODES.O)

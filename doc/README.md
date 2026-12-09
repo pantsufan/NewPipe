@@ -27,6 +27,7 @@ All additions and modifications on `fork` (built on top of upstream NewPipe with
 * **SponsorBlock Integration** ([write-up](/doc/SPONSORBLOCK_PORT.md)): Ported from PipePipe to automatically skip or highlight sponsored segments and other categories.
 * **Content Filters & Channel Blocking** ([write-up](/doc/CONTENT_FILTERS_PORT.md)): Ported from PipePipe to filter out Shorts, Paid, and Upcoming items across feeds (including What's New and Local Recommendations), plus global **Block channel** (long-press menu with instant list removal and **Settings > Content > Blocked channels** manager).
 * **Fullscreen Screen Lock** ([write-up](/doc/SCREEN_LOCK_PORT.md)): Ported from PipePipe with bottom-sheet interception disabled when the player screen is locked.
+* **Warm Colors (Blue-Light Filter)** ([write-up](/doc/WARM_COLORS.md)): Optional **Settings > Video and Audio** toggle that switches playback to a hardware `ColorMatrix` `TextureView` (`R=1.0, G=0.90, B=0.68`) for comfortable night viewing with pure blacks intact.
 * **Pin Video to Top** ([write-up](/doc/PIN_VIDEO_TO_TOP_PORT.md)): Ported from PipePipe to keep the video pinned while scrolling details/comments.
 * **MewPipe Branding** ([write-up](/doc/MEWPIPE_BRANDING.md)): Renames the release app label (`app_name`) to **MewPipe**.
 * **Drawer Cleanup & MewPipe About Page** ([write-up](/doc/DRAWER_AND_ABOUT_CUSTOMIZATION.md)): Removes the Kiosks section and **Donate** from the navigation drawer, rebrands the Compose **About** page to **MewPipe** without Donate, and lists all fork features there.

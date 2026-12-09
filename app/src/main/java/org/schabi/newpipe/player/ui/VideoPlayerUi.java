@@ -54,7 +54,6 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.google.android.exoplayer2.C;
-import com.google.android.exoplayer2.ExoPlayer;
 import com.google.android.exoplayer2.Format;
 import com.google.android.exoplayer2.PlaybackParameters;
 import com.google.android.exoplayer2.Player.RepeatMode;
@@ -123,6 +122,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
     protected PlayerBinding binding;
     private final Handler controlsVisibilityHandler = new Handler(Looper.getMainLooper());
     private boolean isLocked = false;
+    private boolean usingTextureView = false;
     private int lastDurationMs = 0;
     private int lastProgressMs = 0;
     private final Runnable hideUnlockButtonRunnable = () -> {
@@ -1254,19 +1254,19 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
             switch (info.getStreamType()) {
                 case AUDIO_STREAM:
                 case POST_LIVE_AUDIO_STREAM:
-                    binding.surfaceView.setVisibility(View.GONE);
+                    setVideoSurfaceVisibility(View.GONE);
                     binding.endScreen.setVisibility(View.VISIBLE);
                     binding.playbackEndTime.setVisibility(View.VISIBLE);
                     break;
 
                 case AUDIO_LIVE_STREAM:
-                    binding.surfaceView.setVisibility(View.GONE);
+                    setVideoSurfaceVisibility(View.GONE);
                     binding.endScreen.setVisibility(View.VISIBLE);
                     binding.playbackLiveSync.setVisibility(View.VISIBLE);
                     break;
 
                 case LIVE_STREAM:
-                    binding.surfaceView.setVisibility(View.VISIBLE);
+                    setVideoSurfaceVisibility(View.VISIBLE);
                     binding.endScreen.setVisibility(View.GONE);
                     binding.playbackLiveSync.setVisibility(View.VISIBLE);
                     break;
@@ -1284,7 +1284,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
                     buildAudioTrackMenu();
 
                     binding.qualityTextView.setVisibility(View.VISIBLE);
-                    binding.surfaceView.setVisibility(View.VISIBLE);
+                    setVideoSurfaceVisibility(View.VISIBLE);
                     // fallthrough
                 default:
                     binding.endScreen.setVisibility(View.GONE);
@@ -1766,6 +1766,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
 
     protected void setResizeMode(@AspectRatioFrameLayout.ResizeMode final int resizeMode) {
         binding.surfaceView.setResizeMode(resizeMode);
+        binding.textureView.setResizeMode(resizeMode);
         binding.resizeTextView.setText(PlayerHelper.resizeTypeOf(context, resizeMode));
     }
 
@@ -1781,7 +1782,9 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         if (videoSize.width == 0 || videoSize.height == 0) {
             return;
         }
-        binding.surfaceView.setAspectRatio(((float) videoSize.width) / videoSize.height);
+        final float aspectRatio = ((float) videoSize.width) / videoSize.height;
+        binding.surfaceView.setAspectRatio(aspectRatio);
+        binding.textureView.setAspectRatio(aspectRatio);
     }
     //endregion
 
@@ -1790,6 +1793,45 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
     // SurfaceHolderCallback helpers
     //////////////////////////////////////////////////////////////////////////*/
     //region SurfaceHolderCallback helpers
+
+    private boolean isWarmColorsEnabled() {
+        return PreferenceManager.getDefaultSharedPreferences(context)
+                .getBoolean(context.getString(R.string.warm_colors_key), false);
+    }
+
+    private void setVideoSurfaceVisibility(final int visibility) {
+        if (isWarmColorsEnabled()) {
+            binding.surfaceView.setVisibility(View.GONE);
+            binding.textureView.setVisibility(visibility);
+        } else {
+            binding.textureView.setVisibility(View.GONE);
+            binding.surfaceView.setVisibility(visibility);
+        }
+    }
+
+    /**
+     * Returns the currently active video rendering view ({@link ExpandableTextureView} when warm
+     * colors are enabled, otherwise {@link ExpandableSurfaceView}).
+     *
+     * @return the active video view
+     */
+    @NonNull
+    public View getActiveVideoView() {
+        return usingTextureView ? binding.textureView : binding.surfaceView;
+    }
+
+    /**
+     * Switches between {@link ExpandableSurfaceView} and {@link ExpandableTextureView} when the
+     * warm-colors setting changes.
+     */
+    public void refreshVideoSurfaceMode() {
+        final boolean wantTextureView = isWarmColorsEnabled();
+        if (wantTextureView != usingTextureView) {
+            clearVideoSurface();
+            setupVideoSurfaceIfNeeded();
+        }
+        binding.textureView.setWarmColorsEnabled(wantTextureView);
+    }
 
     /**
      * Connects the video surface to the exo player. This can be called anytime without the risk for
@@ -1806,15 +1848,30 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
             // make sure there is nothing left over from previous calls
             clearVideoSurface();
 
-            surfaceHolderCallback = new SurfaceHolderCallback(context, player.getExoPlayer());
-            binding.surfaceView.getHolder().addCallback(surfaceHolderCallback);
+            usingTextureView = isWarmColorsEnabled();
+            binding.textureView.setWarmColorsEnabled(usingTextureView);
+            if (usingTextureView) {
+                final int currentVisibility = binding.surfaceView.getVisibility();
+                binding.surfaceView.setVisibility(View.GONE);
+                binding.textureView.setVisibility(
+                        currentVisibility == View.GONE ? View.GONE : View.VISIBLE);
+                player.getExoPlayer().setVideoTextureView(binding.textureView);
+            } else {
+                final int currentVisibility = binding.textureView.getVisibility();
+                binding.textureView.setVisibility(View.GONE);
+                if (currentVisibility == View.VISIBLE) {
+                    binding.surfaceView.setVisibility(View.VISIBLE);
+                }
+                surfaceHolderCallback = new SurfaceHolderCallback(context, player.getExoPlayer());
+                binding.surfaceView.getHolder().addCallback(surfaceHolderCallback);
 
-            // ensure player is using an unreleased surface, which the surfaceView might not be
-            // when starting playback on background or during player switching
-            if (binding.surfaceView.getHolder().getSurface().isValid()) {
-                // initially set the surface manually otherwise
-                // onRenderedFirstFrame() will not be called
-                player.getExoPlayer().setVideoSurfaceHolder(binding.surfaceView.getHolder());
+                // ensure player is using an unreleased surface, which the surfaceView might not be
+                // when starting playback on background or during player switching
+                if (binding.surfaceView.getHolder().getSurface().isValid()) {
+                    // initially set the surface manually otherwise
+                    // onRenderedFirstFrame() will not be called
+                    player.getExoPlayer().setVideoSurfaceHolder(binding.surfaceView.getHolder());
+                }
             }
 
             surfaceIsSetup = true;
@@ -1827,7 +1884,10 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
             surfaceHolderCallback.release();
             surfaceHolderCallback = null;
         }
-        Optional.ofNullable(player.getExoPlayer()).ifPresent(ExoPlayer::clearVideoSurface);
+        Optional.ofNullable(player.getExoPlayer()).ifPresent(exoPlayer -> {
+            exoPlayer.clearVideoTextureView(binding.textureView);
+            exoPlayer.clearVideoSurface();
+        });
         surfaceIsSetup = false;
     }
     //endregion
