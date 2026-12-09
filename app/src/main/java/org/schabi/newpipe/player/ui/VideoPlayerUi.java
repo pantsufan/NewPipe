@@ -34,6 +34,7 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MenuItem;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.RelativeLayout;
@@ -281,6 +282,25 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         }));
         binding.lockButton.setOnClickListener(v -> setLocked(true));
         binding.unlockButton.setOnClickListener(v -> setLocked(false));
+        final View.OnTouchListener lockButtonTouchListener = (v, event) -> {
+            if (v.getParent() != null) {
+                switch (event.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                    case MotionEvent.ACTION_MOVE:
+                        v.getParent().requestDisallowInterceptTouchEvent(isFullscreen());
+                        break;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        v.getParent().requestDisallowInterceptTouchEvent(false);
+                        break;
+                    default:
+                        break;
+                }
+            }
+            return false;
+        };
+        binding.lockButton.setOnTouchListener(lockButtonTouchListener);
+        binding.unlockButton.setOnTouchListener(lockButtonTouchListener);
         binding.skipButton.setOnClickListener(
                 makeOnClickListener(() -> player.getSponsorBlockController().onSkipClicked()));
         binding.unskipButton.setOnClickListener(
@@ -350,7 +370,9 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         binding.fullScreenButton.setOnClickListener(null);
         binding.screenRotationButton.setOnClickListener(null);
         binding.lockButton.setOnClickListener(null);
+        binding.lockButton.setOnTouchListener(null);
         binding.unlockButton.setOnClickListener(null);
+        binding.unlockButton.setOnTouchListener(null);
         binding.unlockButton.removeCallbacks(hideUnlockButtonRunnable);
         binding.skipButton.setOnClickListener(null);
         binding.unskipButton.setOnClickListener(null);

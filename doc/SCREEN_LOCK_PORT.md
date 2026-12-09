@@ -58,10 +58,11 @@ This document explains how the fullscreen player screen lock feature was located
      - `isScreenLocked()` — returns `isLocked`.
      - `setLocked(final boolean locked)` — updates `isLocked`, cancels pending `hideUnlockButtonRunnable` callbacks on `binding.unlockButton`, and either hides all controls immediately (`hideControls(0L, 0L)`) + calls `showUnlockButtonTemporarily()` when locking, or hides `unlockButton` + calls `showControlsThenHide()` when unlocking.
      - `showUnlockButtonTemporarily()` — makes `binding.unlockButton` visible and posts `hideUnlockButtonRunnable` with a `3000ms` delay.
-   - **Click Listeners (`setupListeners` / `destroy`)**:
+   - **Click & Touch Listeners (`initListeners` / `destroyListeners`)**:
      - `binding.lockButton.setOnClickListener(v -> setLocked(true))`
      - `binding.unlockButton.setOnClickListener(v -> setLocked(false))`
-     - Both listeners and `binding.unlockButton.removeCallbacks(hideUnlockButtonRunnable)` are cleared in `destroy()`.
+     - Attached a shared `OnTouchListener` on both `lockButton` and `unlockButton` that calls `v.getParent().requestDisallowInterceptTouchEvent(isFullscreen())` on `ACTION_DOWN`/`ACTION_MOVE` (and resets it to `false` on `ACTION_UP`/`ACTION_CANCEL`) while returning `false`, preventing vertical swipes on the lock/unlock icons from being intercepted by the ancestor `BottomSheetBehavior` in fullscreen.
+     - Both click/touch listeners and `binding.unlockButton.removeCallbacks(hideUnlockButtonRunnable)` are cleared in `destroyListeners()`.
      - **Important**: `lockButton` and `unlockButton` do **not** use `makeOnClickListener(...)`, because `makeOnClickListener` animates `playbackControlRoot` back to visible after running its `Runnable`.
    - **Guards**:
      - `showControlsThenHide()`, `showControls(final long duration)`, and `makeOnClickListener(...)` return early if `isLocked` is `true`.
