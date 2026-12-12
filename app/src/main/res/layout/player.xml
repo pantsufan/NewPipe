@@ -14,11 +14,18 @@
         android:layout_height="match_parent"
         android:layout_centerInParent="true" />
 
-    <org.schabi.newpipe.views.ExpandableTextureView
-        android:id="@+id/textureView"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:layout_centerInParent="true"
+    <View
+        android:id="@+id/warmColorsOverlay"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_alignStart="@+id/surfaceView"
+        android:layout_alignTop="@+id/surfaceView"
+        android:layout_alignEnd="@+id/surfaceView"
+        android:layout_alignBottom="@+id/surfaceView"
+        android:background="#1EFF8C00"
+        android:clickable="false"
+        android:focusable="false"
+        android:importantForAccessibility="no"
         android:visibility="gone" />
 
     <View
