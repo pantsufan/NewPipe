@@ -122,7 +122,6 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
     protected PlayerBinding binding;
     private final Handler controlsVisibilityHandler = new Handler(Looper.getMainLooper());
     private boolean isLocked = false;
-    private boolean usingTextureView = false;
     private int lastDurationMs = 0;
     private int lastProgressMs = 0;
     private final Runnable hideUnlockButtonRunnable = () -> {
@@ -1766,7 +1765,6 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
 
     protected void setResizeMode(@AspectRatioFrameLayout.ResizeMode final int resizeMode) {
         binding.surfaceView.setResizeMode(resizeMode);
-        binding.textureView.setResizeMode(resizeMode);
         binding.resizeTextView.setText(PlayerHelper.resizeTypeOf(context, resizeMode));
     }
 
@@ -1784,7 +1782,6 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         }
         final float aspectRatio = ((float) videoSize.width) / videoSize.height;
         binding.surfaceView.setAspectRatio(aspectRatio);
-        binding.textureView.setAspectRatio(aspectRatio);
     }
     //endregion
 
@@ -1799,38 +1796,34 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
                 .getBoolean(context.getString(R.string.warm_colors_key), false);
     }
 
-    private void setVideoSurfaceVisibility(final int visibility) {
-        if (isWarmColorsEnabled()) {
-            binding.surfaceView.setVisibility(View.GONE);
-            binding.textureView.setVisibility(visibility);
-        } else {
-            binding.textureView.setVisibility(View.GONE);
-            binding.surfaceView.setVisibility(visibility);
+    private void updateWarmColorsOverlay() {
+        if (binding != null) {
+            final boolean show = isWarmColorsEnabled()
+                    && binding.surfaceView.getVisibility() == View.VISIBLE;
+            binding.warmColorsOverlay.setVisibility(show ? View.VISIBLE : View.GONE);
         }
     }
 
+    private void setVideoSurfaceVisibility(final int visibility) {
+        binding.surfaceView.setVisibility(visibility);
+        updateWarmColorsOverlay();
+    }
+
     /**
-     * Returns the currently active video rendering view ({@link ExpandableTextureView} when warm
-     * colors are enabled, otherwise {@link ExpandableSurfaceView}).
+     * Returns the active video rendering view ({@link ExpandableSurfaceView}).
      *
      * @return the active video view
      */
     @NonNull
     public View getActiveVideoView() {
-        return usingTextureView ? binding.textureView : binding.surfaceView;
+        return binding.surfaceView;
     }
 
     /**
-     * Switches between {@link ExpandableSurfaceView} and {@link ExpandableTextureView} when the
-     * warm-colors setting changes.
+     * Updates the warm-colors tint overlay visibility when the warm-colors setting changes.
      */
     public void refreshVideoSurfaceMode() {
-        final boolean wantTextureView = isWarmColorsEnabled();
-        if (wantTextureView != usingTextureView) {
-            clearVideoSurface();
-            setupVideoSurfaceIfNeeded();
-        }
-        binding.textureView.setWarmColorsEnabled(wantTextureView);
+        updateWarmColorsOverlay();
     }
 
     /**
@@ -1848,32 +1841,18 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
             // make sure there is nothing left over from previous calls
             clearVideoSurface();
 
-            usingTextureView = isWarmColorsEnabled();
-            binding.textureView.setWarmColorsEnabled(usingTextureView);
-            if (usingTextureView) {
-                final int currentVisibility = binding.surfaceView.getVisibility();
-                binding.surfaceView.setVisibility(View.GONE);
-                binding.textureView.setVisibility(
-                        currentVisibility == View.GONE ? View.GONE : View.VISIBLE);
-                player.getExoPlayer().setVideoTextureView(binding.textureView);
-            } else {
-                final int currentVisibility = binding.textureView.getVisibility();
-                binding.textureView.setVisibility(View.GONE);
-                if (currentVisibility == View.VISIBLE) {
-                    binding.surfaceView.setVisibility(View.VISIBLE);
-                }
-                surfaceHolderCallback = new SurfaceHolderCallback(context, player.getExoPlayer());
-                binding.surfaceView.getHolder().addCallback(surfaceHolderCallback);
+            surfaceHolderCallback = new SurfaceHolderCallback(context, player.getExoPlayer());
+            binding.surfaceView.getHolder().addCallback(surfaceHolderCallback);
 
-                // ensure player is using an unreleased surface, which the surfaceView might not be
-                // when starting playback on background or during player switching
-                if (binding.surfaceView.getHolder().getSurface().isValid()) {
-                    // initially set the surface manually otherwise
-                    // onRenderedFirstFrame() will not be called
-                    player.getExoPlayer().setVideoSurfaceHolder(binding.surfaceView.getHolder());
-                }
+            // ensure player is using an unreleased surface, which the surfaceView might not be
+            // when starting playback on background or during player switching
+            if (binding.surfaceView.getHolder().getSurface().isValid()) {
+                // initially set the surface manually otherwise
+                // onRenderedFirstFrame() will not be called
+                player.getExoPlayer().setVideoSurfaceHolder(binding.surfaceView.getHolder());
             }
 
+            updateWarmColorsOverlay();
             surfaceIsSetup = true;
         }
     }
@@ -1884,10 +1863,8 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
             surfaceHolderCallback.release();
             surfaceHolderCallback = null;
         }
-        Optional.ofNullable(player.getExoPlayer()).ifPresent(exoPlayer -> {
-            exoPlayer.clearVideoTextureView(binding.textureView);
-            exoPlayer.clearVideoSurface();
-        });
+        Optional.ofNullable(player.getExoPlayer()).ifPresent(exoPlayer ->
+                exoPlayer.clearVideoSurface());
         surfaceIsSetup = false;
     }
     //endregion

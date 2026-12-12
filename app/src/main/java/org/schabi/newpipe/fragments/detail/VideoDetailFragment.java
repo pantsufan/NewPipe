@@ -1501,7 +1501,6 @@ public final class VideoDetailFragment
             player.UIs().get(VideoPlayerUi.class).ifPresent(ui -> {
                 final int max = ui.isFullscreen() ? newHeight : maxHeight;
                 ui.getBinding().surfaceView.setHeights(newHeight, max);
-                ui.getBinding().textureView.setHeights(newHeight, max);
             });
         }
         updateStickyPlayerLayout(newHeight);
