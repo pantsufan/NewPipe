@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <script src="yt.solver.lib.min.js"></script>
+    <script src="yt.solver.core.min.js"></script>
+    <script>
+        function solveChallenge(requestId, isPreprocessed, playerData, nParam) {
+            try {
+                var input = isPreprocessed
+                    ? {
+                        type: "preprocessed",
+                        preprocessed_player: playerData,
+                        requests: [{ type: "n", challenges: [nParam] }]
+                    }
+                    : {
+                        type: "player",
+                        player: playerData,
+                        requests: [{ type: "n", challenges: [nParam] }],
+                        output_preprocessed: true
+                    };
+                var out = jsc.default(input);
+                NSolverBridge.onResult(requestId, JSON.stringify(out));
+            } catch (e) {
+                NSolverBridge.onError(requestId, String(e));
+            }
+        }
+    </script>
+</head>
+<body></body>
+</html>

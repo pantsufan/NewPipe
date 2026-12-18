@@ -30,6 +30,7 @@ import org.schabi.newpipe.extractor.services.youtube.dashmanifestcreators.Youtub
 import org.schabi.newpipe.extractor.services.youtube.dashmanifestcreators.YoutubeProgressiveDashManifestCreator;
 import org.schabi.newpipe.extractor.stream.AudioStream;
 import org.schabi.newpipe.extractor.stream.DeliveryMethod;
+import org.schabi.newpipe.extractor.stream.SabrConfig;
 import org.schabi.newpipe.extractor.stream.Stream;
 import org.schabi.newpipe.extractor.stream.StreamInfo;
 import org.schabi.newpipe.extractor.stream.StreamType;
@@ -38,6 +39,8 @@ import org.schabi.newpipe.player.datasource.NonUriHlsDataSourceFactory;
 import org.schabi.newpipe.player.helper.PlayerDataSource;
 import org.schabi.newpipe.player.mediaitem.MediaItemTag;
 import org.schabi.newpipe.player.mediaitem.StreamInfoTag;
+import org.schabi.newpipe.player.sabr.SabrDataSource;
+import org.schabi.newpipe.player.sabr.SabrSession;
 import org.schabi.newpipe.util.StreamTypeUtil;
 
 import java.io.ByteArrayInputStream;
@@ -499,6 +502,22 @@ public interface PlaybackResolver extends Resolver<StreamInfo, MediaSource> {
                         new MediaItem.Builder()
                                 .setTag(metadata)
                                 .setUri(Uri.parse(stream.getContent()))
+                                .setCustomCacheKey(cacheKey)
+                                .build());
+            case SABR:
+                final SabrConfig sabrConfig = streamInfo.getSabrConfig();
+                if (sabrConfig == null || stream.getItagItem() == null) {
+                    throw new ResolverException("Missing SabrConfig or ItagItem for SABR stream");
+                }
+                final SabrSession sabrSession = SabrDataSource.getOrCreateSession(
+                        sabrConfig, streamInfo.getDuration() * 1000L);
+                sabrSession.registerTrack(stream.getItagItem(), stream instanceof AudioStream);
+                return new ProgressiveMediaSource.Factory(
+                        new SabrDataSource.Factory(sabrSession, null))
+                        .createMediaSource(new MediaItem.Builder()
+                                .setTag(metadata)
+                                .setUri(Uri.parse("sabr://stream?videoId=" + sabrConfig.getVideoId()
+                                        + "&itag=" + stream.getItagItem().id))
                                 .setCustomCacheKey(cacheKey)
                                 .build());
             default:
