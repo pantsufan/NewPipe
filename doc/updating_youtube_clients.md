@@ -20,6 +20,10 @@ If YouTube deprecates `IOS_PRODUCER` or `VISIONOS` (or starts returning `HTTP 40
    - URL: `https://github.com/TeamNewPipe/NewPipeExtractor`
    - Check `ClientsConstants.java` and `YoutubeStreamExtractor.java` for upstream client bumps (for example `VISIONOS` version/OS bumps).
 
+4. **`MetrolistGroup/innertubex` (`YouTubeClient.kt` & `PlaybackClientCatalog.kt`)**
+   - URL: `https://github.com/MetrolistGroup/innertubex`
+   - Check `src/commonMain/kotlin/com/metrolist/innertubex/models/YouTubeClient.kt` and `src/commonMain/kotlin/com/metrolist/innertubex/extraction/strategy/PlaybackClientCatalog.kt` for an actively benchmarked catalog of InnerTube clients (`clientName`, `clientVersion`, `clientId`, `userAgent`, device fields, and PoToken/SABR requirements).
+
 ---
 
 ## 2. Quick Verification Before Editing Code (PowerShell)
