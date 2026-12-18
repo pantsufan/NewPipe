@@ -137,7 +137,12 @@ To resolve widespread YouTube `HTTP 403` playback errors in NewPipe:
 
 ---
 
-## 5. Build & Verification Status
-- **Build & Install:** `.\gradlew.bat :app:installDebug` succeeded (`BUILD SUCCESSFUL in 1m 1s`), installing `app-debug.apk` on `LXX518 - 14`.
+## 5. Build, Git & Verification Status
+- **Git Commits & Branches:**
+  - `NewPipeExtractor` (`feat/sabr`, commit `02c7f9894`, pushed to `origin/feat/sabr`): `feat(youtube): add SABR/UMP support, NParamSolver hook, and IOS_PRODUCER client`
+  - `NewPipe` (`feat/sabr`, commit `4e4c247c1`, pushed to `origin/feat/sabr`): `feat(youtube): add SABR playback, WebView n-param solver, and IOS_PRODUCER UA support`
+  - `NewPipe` `fork` / `origin/fork` restored to `079c5a444`.
+- **Debug Build & Install:** `.\gradlew.bat :app:installDebug` succeeded (`BUILD SUCCESSFUL in 1m 1s`), installing `app-debug.apk` on `LXX518 - 14`.
+- **Signed Release Build & Install:** `.\gradlew.bat :app:installRelease` (using Android Studio JDK 21 and signed via Gradle injected signing properties with `newpipe-custom-release.jks`) succeeded (`BUILD SUCCESSFUL in 5m 9s`), installing `app-release.apk` on `LXX518 - 14`.
 - **On-Device Playback:** Confirmed by user testing that initial video playback and subsequent/related video loading now work properly.
 - **Note on `WEB` SABR Fallback:** `SabrSession` currently receives `StreamProtectionStatus: status=2` from `googlevideo.com` (indicating `poToken` attestation rejection on `WEB` SABR), so `IOS_PRODUCER` / `VISIONOS` handles active playback while `WEB` SABR remains a fallback path.
