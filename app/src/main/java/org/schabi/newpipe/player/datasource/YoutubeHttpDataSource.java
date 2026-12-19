@@ -377,13 +377,24 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
         bytesToRead = 0;
         transferInitializing(dataSpecParameter);
 
-        final HttpURLConnection httpURLConnection;
-        final String responseMessage;
+        HttpURLConnection httpURLConnection;
+        String responseMessage;
         try {
-            this.connection = makeConnection(dataSpec);
+            this.connection = makeConnection(dataSpec, false);
             httpURLConnection = this.connection;
             responseCode = httpURLConnection.getResponseCode();
             responseMessage = httpURLConnection.getResponseMessage();
+            if (responseCode == 403) {
+                Log.w(TAG, "HTTP 403 on POST, retrying with GET: url=" + dataSpec.uri);
+                closeConnectionQuietly();
+                this.connection = makeConnection(dataSpec, true);
+                httpURLConnection = this.connection;
+                responseCode = httpURLConnection.getResponseCode();
+                responseMessage = httpURLConnection.getResponseMessage();
+                if (responseCode < 200 || responseCode > 299) {
+                    Log.e(TAG, "HTTP " + responseCode + " after GET retry: url=" + dataSpec.uri);
+                }
+            }
         } catch (final IOException e) {
             closeConnectionQuietly();
             throw HttpDataSourceException.createForIOException(e, dataSpec,
@@ -533,11 +544,12 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
     }
 
     @NonNull
-    private HttpURLConnection makeConnection(@NonNull final DataSpec dataSpecToUse)
+    private HttpURLConnection makeConnection(@NonNull final DataSpec dataSpecToUse,
+                                             final boolean forceGet)
             throws IOException {
         URL url = new URL(dataSpecToUse.uri.toString());
-        @HttpMethod int httpMethod = dataSpecToUse.httpMethod;
-        @Nullable byte[] httpBody = dataSpecToUse.httpBody;
+        @HttpMethod int httpMethod = forceGet ? DataSpec.HTTP_METHOD_GET : dataSpecToUse.httpMethod;
+        @Nullable byte[] httpBody = forceGet ? null : dataSpecToUse.httpBody;
         final long position = dataSpecToUse.position;
         final long length = dataSpecToUse.length;
         final boolean allowGzip = dataSpecToUse.isFlagSet(DataSpec.FLAG_ALLOW_GZIP);
@@ -546,7 +558,7 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
             // HttpURLConnection disallows cross-protocol redirects, but otherwise performs
             // redirection automatically. This is the behavior we want, so use it.
             return makeConnection(url, httpMethod, httpBody, position, length, allowGzip, true,
-                    dataSpecToUse.httpRequestHeaders);
+                    dataSpecToUse.httpRequestHeaders, forceGet);
         }
 
         // We need to handle redirects ourselves to allow cross-protocol redirects or to keep the
@@ -554,7 +566,8 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
         int redirectCount = 0;
         while (redirectCount++ <= MAX_REDIRECTS) {
             final HttpURLConnection httpURLConnection = makeConnection(url, httpMethod, httpBody,
-                    position, length, allowGzip, false, dataSpecToUse.httpRequestHeaders);
+                    position, length, allowGzip, false, dataSpecToUse.httpRequestHeaders,
+                    forceGet);
             final int httpURLConnectionResponseCode = httpURLConnection.getResponseCode();
             final String location = httpURLConnection.getHeaderField("Location");
             if ((httpMethod == DataSpec.HTTP_METHOD_GET || httpMethod == DataSpec.HTTP_METHOD_HEAD)
@@ -604,6 +617,7 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
      * @param allowGzip         Whether to allow the use of gzip.
      * @param followRedirects   Whether to follow redirects.
      * @param requestParameters parameters (HTTP headers) to include in request.
+     * @param forceGet          Whether to force a GET request instead of POST.
      * @return the connection opened
      */
     @SuppressWarnings("checkstyle:ParameterNumber")
@@ -616,7 +630,8 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
             final long length,
             final boolean allowGzip,
             final boolean followRedirects,
-            final Map<String, String> requestParameters) throws IOException {
+            final Map<String, String> requestParameters,
+            final boolean forceGet) throws IOException {
         // This is the method that contains breaking changes with respect to DefaultHttpDataSource!
 
         String requestUrl = url.toString();
@@ -682,15 +697,20 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
         httpURLConnection.setRequestProperty(HttpHeaders.ACCEPT_ENCODING,
                 allowGzip ? "gzip" : "identity");
         httpURLConnection.setInstanceFollowRedirects(followRedirects);
-        // Most clients use POST requests to fetch contents
-        httpURLConnection.setRequestMethod("POST");
-        httpURLConnection.setDoOutput(true);
-        httpURLConnection.setFixedLengthStreamingMode(POST_BODY.length);
-        httpURLConnection.connect();
+        if (forceGet) {
+            httpURLConnection.setRequestMethod("GET");
+            httpURLConnection.connect();
+        } else {
+            // Most clients use POST requests to fetch contents
+            httpURLConnection.setRequestMethod("POST");
+            httpURLConnection.setDoOutput(true);
+            httpURLConnection.setFixedLengthStreamingMode(POST_BODY.length);
+            httpURLConnection.connect();
 
-        final OutputStream os = httpURLConnection.getOutputStream();
-        os.write(POST_BODY);
-        os.close();
+            final OutputStream os = httpURLConnection.getOutputStream();
+            os.write(POST_BODY);
+            os.close();
+        }
 
         return httpURLConnection;
     }
