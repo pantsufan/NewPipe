@@ -30,7 +30,6 @@ import com.google.android.exoplayer2.upstream.BaseDataSource;
 import com.google.android.exoplayer2.upstream.DataSource;
 import com.google.android.exoplayer2.upstream.DataSourceException;
 import com.google.android.exoplayer2.upstream.DataSpec;
-import com.google.android.exoplayer2.upstream.DataSpec.HttpMethod;
 import com.google.android.exoplayer2.upstream.DefaultHttpDataSource;
 import com.google.android.exoplayer2.upstream.HttpDataSource;
 import com.google.android.exoplayer2.upstream.HttpUtil;
@@ -38,9 +37,7 @@ import com.google.android.exoplayer2.upstream.TransferListener;
 import com.google.android.exoplayer2.util.Log;
 import com.google.android.exoplayer2.util.Util;
 import com.google.common.base.Predicate;
-import com.google.common.collect.ForwardingMap;
 import com.google.common.collect.ImmutableMap;
-import com.google.common.collect.Sets;
 import com.google.common.net.HttpHeaders;
 
 import org.schabi.newpipe.DownloaderImpl;
@@ -48,18 +45,21 @@ import org.schabi.newpipe.DownloaderImpl;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InterruptedIOException;
-import java.io.OutputStream;
-import java.lang.reflect.Method;
-import java.net.HttpURLConnection;
-import java.net.MalformedURLException;
-import java.net.NoRouteToHostException;
-import java.net.URL;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.zip.GZIPInputStream;
+
+import okhttp3.Dns;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.RequestBody;
+import okhttp3.Response;
+import okhttp3.ResponseBody;
 
 /**
  * An {@link HttpDataSource} that uses Android's {@link HttpURLConnection}, based on
@@ -287,7 +287,7 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
     @Nullable
     private DataSpec dataSpec;
     @Nullable
-    private HttpURLConnection connection;
+    private Response response;
     @Nullable
     private InputStream inputStream;
     private boolean opened;
@@ -322,31 +322,21 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
     @Override
     @Nullable
     public Uri getUri() {
-        return connection == null ? null : Uri.parse(connection.getURL().toString());
+        return response == null ? null : Uri.parse(response.request().url().toString());
     }
 
     @Override
     public int getResponseCode() {
-        return connection == null || responseCode <= 0 ? -1 : responseCode;
+        return response == null || responseCode <= 0 ? -1 : responseCode;
     }
 
     @NonNull
     @Override
     public Map<String, List<String>> getResponseHeaders() {
-        if (connection == null) {
+        if (response == null) {
             return ImmutableMap.of();
         }
-        // connection.getHeaderFields() always contains a null key with a value like
-        // ["HTTP/1.1 200 OK"]. The response code is available from
-        // HttpURLConnection#getResponseCode() and the HTTP version is fixed when establishing the
-        // connection.
-        // DataSource#getResponseHeaders() doesn't allow null keys in the returned map, so we need
-        // to remove it.
-        // connection.getHeaderFields() returns a special unmodifiable case-insensitive Map
-        // so we can't just remove the null key or make a copy without the null key. Instead we
-        // wrap it in a ForwardingMap subclass that ignores and filters out null keys in the read
-        // methods.
-        return new NullFilteringHeadersMap(connection.getHeaderFields());
+        return response.headers().toMultimap();
     }
 
     @Override
@@ -377,20 +367,20 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
         bytesToRead = 0;
         transferInitializing(dataSpecParameter);
 
-        HttpURLConnection httpURLConnection;
+        Response okResponse;
         String responseMessage;
         try {
-            this.connection = makeConnection(dataSpec, false);
-            httpURLConnection = this.connection;
-            responseCode = httpURLConnection.getResponseCode();
-            responseMessage = httpURLConnection.getResponseMessage();
+            this.response = executeRequest(dataSpec, false);
+            okResponse = this.response;
+            responseCode = okResponse.code();
+            responseMessage = okResponse.message();
             if (responseCode == 403) {
                 Log.w(TAG, "HTTP 403 on POST, retrying with GET: url=" + dataSpec.uri);
                 closeConnectionQuietly();
-                this.connection = makeConnection(dataSpec, true);
-                httpURLConnection = this.connection;
-                responseCode = httpURLConnection.getResponseCode();
-                responseMessage = httpURLConnection.getResponseMessage();
+                this.response = executeRequest(dataSpec, true);
+                okResponse = this.response;
+                responseCode = okResponse.code();
+                responseMessage = okResponse.message();
                 if (responseCode < 200 || responseCode > 299) {
                     Log.e(TAG, "HTTP " + responseCode + " after GET retry: url=" + dataSpec.uri);
                 }
@@ -403,10 +393,10 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
 
         // Check for a valid response code.
         if (responseCode < 200 || responseCode > 299) {
-            final Map<String, List<String>> headers = httpURLConnection.getHeaderFields();
+            final Map<String, List<String>> headers = okResponse.headers().toMultimap();
             if (responseCode == 416) {
                 final long documentSize = HttpUtil.getDocumentSize(
-                        httpURLConnection.getHeaderField(HttpHeaders.CONTENT_RANGE));
+                        okResponse.header(HttpHeaders.CONTENT_RANGE));
                 if (dataSpecParameter.position == documentSize) {
                     opened = true;
                     transferStarted(dataSpecParameter);
@@ -416,12 +406,10 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
                 }
             }
 
-            final InputStream errorStream = httpURLConnection.getErrorStream();
             byte[] errorResponseBody;
             try {
-                errorResponseBody = errorStream != null
-                        ? Util.toByteArray(errorStream)
-                        : Util.EMPTY_BYTE_ARRAY;
+                final ResponseBody errBody = okResponse.body();
+                errorResponseBody = errBody != null ? errBody.bytes() : Util.EMPTY_BYTE_ARRAY;
             } catch (final IOException e) {
                 errorResponseBody = Util.EMPTY_BYTE_ARRAY;
             }
@@ -435,7 +423,7 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
         }
 
         // Check for a valid content type.
-        final String contentType = httpURLConnection.getContentType();
+        final String contentType = okResponse.header(HttpHeaders.CONTENT_TYPE);
         if (contentTypePredicate != null && !contentTypePredicate.apply(contentType)) {
             closeConnectionQuietly();
             throw new InvalidContentTypeException(contentType, dataSpecParameter);
@@ -455,14 +443,14 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
 
 
         // Determine the length of the data to be read, after skipping.
-        final boolean isCompressed = isCompressed(httpURLConnection);
+        final boolean isCompressed = isCompressed(okResponse);
         if (!isCompressed) {
             if (dataSpecParameter.length != C.LENGTH_UNSET) {
                 bytesToRead = dataSpecParameter.length;
             } else {
                 final long contentLength = HttpUtil.getContentLength(
-                        httpURLConnection.getHeaderField(HttpHeaders.CONTENT_LENGTH),
-                        httpURLConnection.getHeaderField(HttpHeaders.CONTENT_RANGE));
+                        okResponse.header(HttpHeaders.CONTENT_LENGTH),
+                        okResponse.header(HttpHeaders.CONTENT_RANGE));
                 bytesToRead = contentLength != C.LENGTH_UNSET
                         ? (contentLength - bytesToSkip)
                         : C.LENGTH_UNSET;
@@ -475,7 +463,11 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
         }
 
         try {
-            inputStream = httpURLConnection.getInputStream();
+            final ResponseBody body = okResponse.body();
+            if (body == null) {
+                throw new IOException("Empty response body");
+            }
+            inputStream = body.byteStream();
             if (isCompressed) {
                 inputStream = new GZIPInputStream(inputStream);
             }
@@ -520,11 +512,6 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
         try {
             final InputStream connectionInputStream = this.inputStream;
             if (connectionInputStream != null) {
-                final long bytesRemaining = bytesToRead == C.LENGTH_UNSET
-                        ? C.LENGTH_UNSET
-                        : bytesToRead - bytesRead;
-                maybeTerminateInputStream(connection, bytesRemaining);
-
                 try {
                     connectionInputStream.close();
                 } catch (final IOException e) {
@@ -544,239 +531,137 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
     }
 
     @NonNull
-    private HttpURLConnection makeConnection(@NonNull final DataSpec dataSpecToUse,
-                                             final boolean forceGet)
-            throws IOException {
-        URL url = new URL(dataSpecToUse.uri.toString());
-        @HttpMethod int httpMethod = forceGet ? DataSpec.HTTP_METHOD_GET : dataSpecToUse.httpMethod;
-        @Nullable byte[] httpBody = forceGet ? null : dataSpecToUse.httpBody;
-        final long position = dataSpecToUse.position;
-        final long length = dataSpecToUse.length;
-        final boolean allowGzip = dataSpecToUse.isFlagSet(DataSpec.FLAG_ALLOW_GZIP);
+    private Response executeRequest(@NonNull final DataSpec dataSpecToUse,
+                                    final boolean forceGet) throws IOException {
+        String requestUrl = dataSpecToUse.uri.toString();
+        final String path = dataSpecToUse.uri.getPath();
+        final boolean isVideoPlaybackUrl = path != null && path.startsWith("/videoplayback");
 
-        if (!allowCrossProtocolRedirects && !keepPostFor302Redirects) {
-            // HttpURLConnection disallows cross-protocol redirects, but otherwise performs
-            // redirection automatically. This is the behavior we want, so use it.
-            return makeConnection(url, httpMethod, httpBody, position, length, allowGzip, true,
-                    dataSpecToUse.httpRequestHeaders, forceGet);
-        }
-
-        // We need to handle redirects ourselves to allow cross-protocol redirects or to keep the
-        // POST request method for 302.
-        int redirectCount = 0;
-        while (redirectCount++ <= MAX_REDIRECTS) {
-            final HttpURLConnection httpURLConnection = makeConnection(url, httpMethod, httpBody,
-                    position, length, allowGzip, false, dataSpecToUse.httpRequestHeaders,
-                    forceGet);
-            final int httpURLConnectionResponseCode = httpURLConnection.getResponseCode();
-            final String location = httpURLConnection.getHeaderField("Location");
-            if ((httpMethod == DataSpec.HTTP_METHOD_GET || httpMethod == DataSpec.HTTP_METHOD_HEAD)
-                    && (httpURLConnectionResponseCode == HttpURLConnection.HTTP_MULT_CHOICE
-                    || httpURLConnectionResponseCode == HttpURLConnection.HTTP_MOVED_PERM
-                    || httpURLConnectionResponseCode == HttpURLConnection.HTTP_MOVED_TEMP
-                    || httpURLConnectionResponseCode == HttpURLConnection.HTTP_SEE_OTHER
-                    || httpURLConnectionResponseCode == HTTP_STATUS_TEMPORARY_REDIRECT
-                    || httpURLConnectionResponseCode == HTTP_STATUS_PERMANENT_REDIRECT)) {
-                httpURLConnection.disconnect();
-                url = handleRedirect(url, location, dataSpecToUse);
-            } else if (httpMethod == DataSpec.HTTP_METHOD_POST
-                    && (httpURLConnectionResponseCode == HttpURLConnection.HTTP_MULT_CHOICE
-                    || httpURLConnectionResponseCode == HttpURLConnection.HTTP_MOVED_PERM
-                    || httpURLConnectionResponseCode == HttpURLConnection.HTTP_MOVED_TEMP
-                    || httpURLConnectionResponseCode == HttpURLConnection.HTTP_SEE_OTHER)) {
-                httpURLConnection.disconnect();
-                final boolean shouldKeepPost = keepPostFor302Redirects
-                        && responseCode == HttpURLConnection.HTTP_MOVED_TEMP;
-                if (!shouldKeepPost) {
-                    // POST request follows the redirect and is transformed into a GET request.
-                    httpMethod = DataSpec.HTTP_METHOD_GET;
-                    httpBody = null;
-                }
-                url = handleRedirect(url, location, dataSpecToUse);
-            } else {
-                return httpURLConnection;
-            }
-        }
-
-        // If we get here we've been redirected more times than are permitted.
-        throw new HttpDataSourceException(
-                new NoRouteToHostException("Too many redirects: " + redirectCount),
-                dataSpecToUse,
-                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
-                HttpDataSourceException.TYPE_OPEN);
-    }
-
-    /**
-     * Configures a connection and opens it.
-     *
-     * @param url               The url to connect to.
-     * @param httpMethod        The http method.
-     * @param httpBody          The body data, or {@code null} if not required.
-     * @param position          The byte offset of the requested data.
-     * @param length            The length of the requested data, or {@link C#LENGTH_UNSET}.
-     * @param allowGzip         Whether to allow the use of gzip.
-     * @param followRedirects   Whether to follow redirects.
-     * @param requestParameters parameters (HTTP headers) to include in request.
-     * @param forceGet          Whether to force a GET request instead of POST.
-     * @return the connection opened
-     */
-    @SuppressWarnings("checkstyle:ParameterNumber")
-    @NonNull
-    private HttpURLConnection makeConnection(
-            @NonNull final URL url,
-            @HttpMethod final int httpMethod,
-            @Nullable final byte[] httpBody,
-            final long position,
-            final long length,
-            final boolean allowGzip,
-            final boolean followRedirects,
-            final Map<String, String> requestParameters,
-            final boolean forceGet) throws IOException {
-        // This is the method that contains breaking changes with respect to DefaultHttpDataSource!
-
-        String requestUrl = url.toString();
-
-        // Don't add the request number parameter if it has been already added (for instance in
-        // DASH manifests) or if that's not a videoplayback URL
-        final boolean isVideoPlaybackUrl = url.getPath().startsWith("/videoplayback");
         if (isVideoPlaybackUrl && rnParameterEnabled && !requestUrl.contains(RN_PARAMETER)) {
             requestUrl += RN_PARAMETER + requestNumber;
             ++requestNumber;
         }
 
         if (rangeParameterEnabled && isVideoPlaybackUrl) {
-            final String rangeParameterBuilt = buildRangeParameter(position, length);
+            final String rangeParameterBuilt = buildRangeParameter(
+                    dataSpecToUse.position, dataSpecToUse.length);
             if (rangeParameterBuilt != null) {
                 requestUrl += rangeParameterBuilt;
             }
         }
 
-        final HttpURLConnection httpURLConnection = openConnection(new URL(requestUrl));
-        httpURLConnection.setConnectTimeout(connectTimeoutMillis);
-        httpURLConnection.setReadTimeout(readTimeoutMillis);
-
+        final Request.Builder requestBuilder = new Request.Builder().url(requestUrl);
         final Map<String, String> requestHeaders = new HashMap<>();
         if (defaultRequestProperties != null) {
             requestHeaders.putAll(defaultRequestProperties.getSnapshot());
         }
         requestHeaders.putAll(requestProperties.getSnapshot());
-        requestHeaders.putAll(requestParameters);
+        requestHeaders.putAll(dataSpecToUse.httpRequestHeaders);
 
         for (final Map.Entry<String, String> property : requestHeaders.entrySet()) {
-            httpURLConnection.setRequestProperty(property.getKey(), property.getValue());
+            requestBuilder.header(property.getKey(), property.getValue());
         }
 
         if (!rangeParameterEnabled) {
-            final String rangeHeader = buildRangeRequestHeader(position, length);
+            final String rangeHeader = buildRangeRequestHeader(
+                    dataSpecToUse.position, dataSpecToUse.length);
             if (rangeHeader != null) {
-                httpURLConnection.setRequestProperty(HttpHeaders.RANGE, rangeHeader);
+                requestBuilder.header(HttpHeaders.RANGE, rangeHeader);
             }
         }
 
         if (isWebStreamingUrl(requestUrl)) {
-            httpURLConnection.setRequestProperty(HttpHeaders.ORIGIN, YOUTUBE_BASE_URL);
-            httpURLConnection.setRequestProperty(HttpHeaders.REFERER, YOUTUBE_BASE_URL);
-            httpURLConnection.setRequestProperty(HttpHeaders.SEC_FETCH_DEST, "empty");
-            httpURLConnection.setRequestProperty(HttpHeaders.SEC_FETCH_MODE, "cors");
-            httpURLConnection.setRequestProperty(HttpHeaders.SEC_FETCH_SITE, "cross-site");
+            requestBuilder.header(HttpHeaders.ORIGIN, YOUTUBE_BASE_URL);
+            requestBuilder.header(HttpHeaders.REFERER, YOUTUBE_BASE_URL);
+            requestBuilder.header(HttpHeaders.SEC_FETCH_DEST, "empty");
+            requestBuilder.header(HttpHeaders.SEC_FETCH_MODE, "cors");
+            requestBuilder.header(HttpHeaders.SEC_FETCH_SITE, "cross-site");
         }
 
-        httpURLConnection.setRequestProperty(HttpHeaders.TE, "trailers");
+        requestBuilder.header(HttpHeaders.TE, "trailers");
 
         if (isVisionOsStreamingUrl(requestUrl)) {
-            httpURLConnection.setRequestProperty(HttpHeaders.USER_AGENT,
-                    getVisionOsUserAgent(null));
+            requestBuilder.header(HttpHeaders.USER_AGENT, getVisionOsUserAgent(null));
         } else if (isIosProducerStreamingUrl(requestUrl)) {
-            httpURLConnection.setRequestProperty(HttpHeaders.USER_AGENT,
-                    getIosProducerUserAgent());
+            requestBuilder.header(HttpHeaders.USER_AGENT, getIosProducerUserAgent());
         } else {
-            // non-mobile user agent
-            httpURLConnection.setRequestProperty(HttpHeaders.USER_AGENT, DownloaderImpl.USER_AGENT);
+            requestBuilder.header(HttpHeaders.USER_AGENT, DownloaderImpl.USER_AGENT);
         }
 
-        httpURLConnection.setRequestProperty(HttpHeaders.ACCEPT_ENCODING,
-                allowGzip ? "gzip" : "identity");
-        httpURLConnection.setInstanceFollowRedirects(followRedirects);
+        final boolean allowGzip = dataSpecToUse.isFlagSet(DataSpec.FLAG_ALLOW_GZIP);
+        requestBuilder.header(HttpHeaders.ACCEPT_ENCODING, allowGzip ? "gzip" : "identity");
+
         if (forceGet) {
-            httpURLConnection.setRequestMethod("GET");
-            httpURLConnection.connect();
+            requestBuilder.get();
         } else {
-            // Most clients use POST requests to fetch contents
-            httpURLConnection.setRequestMethod("POST");
-            httpURLConnection.setDoOutput(true);
-            httpURLConnection.setFixedLengthStreamingMode(POST_BODY.length);
-            httpURLConnection.connect();
-
-            final OutputStream os = httpURLConnection.getOutputStream();
-            os.write(POST_BODY);
-            os.close();
+            requestBuilder.post(RequestBody.create(POST_BODY, null));
         }
 
-        return httpURLConnection;
+        final OkHttpClient client = selectClient(requestUrl);
+        return client.newCall(requestBuilder.build()).execute();
     }
 
-    /**
-     * Creates an {@link HttpURLConnection} that is connected with the {@code url}.
-     *
-     * @param url the {@link URL} to create an {@link HttpURLConnection}
-     * @return an {@link HttpURLConnection} created with the {@code url}
-     */
-    private HttpURLConnection openConnection(@NonNull final URL url) throws IOException {
-        return (HttpURLConnection) url.openConnection();
-    }
-
-    /**
-     * Handles a redirect.
-     *
-     * @param originalUrl              The original URL.
-     * @param location                 The Location header in the response. May be {@code null}.
-     * @param dataSpecToHandleRedirect The {@link DataSpec}.
-     * @return The next URL.
-     * @throws HttpDataSourceException If redirection isn't possible.
-     */
     @NonNull
-    private URL handleRedirect(final URL originalUrl,
-                               @Nullable final String location,
-                               final DataSpec dataSpecToHandleRedirect)
-            throws HttpDataSourceException {
-        if (location == null) {
-            throw new HttpDataSourceException("Null location redirect", dataSpecToHandleRedirect,
-                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
-                    HttpDataSourceException.TYPE_OPEN);
+    private OkHttpClient selectClient(@NonNull final String requestUrl) {
+        final OkHttpClient baseClient = DownloaderImpl.getInstance().getClient();
+        final Boolean preferIpv4 = shouldPreferIpv4(requestUrl);
+        final OkHttpClient.Builder builder = baseClient.newBuilder()
+                .connectTimeout(connectTimeoutMillis, TimeUnit.MILLISECONDS)
+                .readTimeout(readTimeoutMillis, TimeUnit.MILLISECONDS)
+                .followSslRedirects(allowCrossProtocolRedirects);
+        if (preferIpv4 != null) {
+            builder.dns(preferFamilyDns(preferIpv4));
         }
+        return builder.build();
+    }
 
-        // Form the new url.
-        final URL url;
-        try {
-            url = new URL(originalUrl, location);
-        } catch (final MalformedURLException e) {
-            throw new HttpDataSourceException(e, dataSpecToHandleRedirect,
-                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
-                    HttpDataSourceException.TYPE_OPEN);
+    @NonNull
+    private static Dns preferFamilyDns(final boolean preferIpv4) {
+        return hostname -> {
+            final List<InetAddress> all = Dns.SYSTEM.lookup(hostname);
+            final List<InetAddress> preferred = new ArrayList<>();
+            final List<InetAddress> fallback = new ArrayList<>();
+            for (final InetAddress addr : all) {
+                if ((addr instanceof Inet4Address) == preferIpv4) {
+                    preferred.add(addr);
+                } else {
+                    fallback.add(addr);
+                }
+            }
+            preferred.addAll(fallback);
+            return preferred;
+        };
+    }
+
+    @Nullable
+    private static Boolean shouldPreferIpv4(@NonNull final String url) {
+        final int qIdx = url.indexOf('?');
+        if (qIdx == -1) {
+            return null;
         }
-
-        // Check that the protocol of the new url is supported.
-        final String protocol = url.getProtocol();
-        if (!"https".equals(protocol) && !"http".equals(protocol)) {
-            throw new HttpDataSourceException("Unsupported protocol redirect: " + protocol,
-                    dataSpecToHandleRedirect,
-                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
-                    HttpDataSourceException.TYPE_OPEN);
+        int searchFrom = qIdx + 1;
+        while (searchFrom < url.length()) {
+            final int ipIdx = url.indexOf("ip=", searchFrom);
+            if (ipIdx == -1) {
+                return null;
+            }
+            if (ipIdx == qIdx + 1 || url.charAt(ipIdx - 1) == '&') {
+                final int valStart = ipIdx + 3;
+                final int valEnd = url.indexOf('&', valStart);
+                final String ipVal = valEnd == -1
+                        ? url.substring(valStart)
+                        : url.substring(valStart, valEnd);
+                if (ipVal.contains(":") || ipVal.contains("%3A") || ipVal.contains("%3a")) {
+                    return Boolean.FALSE;
+                }
+                if (ipVal.contains(".")) {
+                    return Boolean.TRUE;
+                }
+                return null;
+            }
+            searchFrom = ipIdx + 3;
         }
-
-        if (!allowCrossProtocolRedirects && !protocol.equals(originalUrl.getProtocol())) {
-            throw new HttpDataSourceException(
-                    "Disallowed cross-protocol redirect ("
-                            + originalUrl.getProtocol()
-                            + " to "
-                            + protocol
-                            + ")",
-                    dataSpecToHandleRedirect,
-                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
-                    HttpDataSourceException.TYPE_OPEN);
-        }
-
-        return url;
+        return null;
     }
 
     /**
@@ -858,68 +743,21 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
     }
 
     /**
-     * On platform API levels 19 and 20, okhttp's implementation of {@link InputStream#close} can
-     * block for a long time if the stream has a lot of data remaining. Call this method before
-     * closing the input stream to make a best effort to cause the input stream to encounter an
-     * unexpected end of input, working around this issue. On other platform API levels, the method
-     * does nothing.
-     *
-     * @param connection     The connection whose {@link InputStream} should be terminated.
-     * @param bytesRemaining The number of bytes remaining to be read from the input stream if its
-     *                       length is known. {@link C#LENGTH_UNSET} otherwise.
-     */
-    private static void maybeTerminateInputStream(@Nullable final HttpURLConnection connection,
-                                                  final long bytesRemaining) {
-        if (connection == null || Util.SDK_INT < 19 || Util.SDK_INT > 20) {
-            return;
-        }
-
-        try {
-            final InputStream inputStream = connection.getInputStream();
-            if (bytesRemaining == C.LENGTH_UNSET) {
-                // If the input stream has already ended, do nothing. The socket may be re-used.
-                if (inputStream.read() == -1) {
-                    return;
-                }
-            } else if (bytesRemaining <= MAX_BYTES_TO_DRAIN) {
-                // There isn't much data left. Prefer to allow it to drain, which may allow the
-                // socket to be re-used.
-                return;
-            }
-            final String className = inputStream.getClass().getName();
-            if ("com.android.okhttp.internal.http.HttpTransport$ChunkedInputStream"
-                    .equals(className)
-                    || "com.android.okhttp.internal.http.HttpTransport$FixedLengthInputStream"
-                        .equals(className)) {
-                final Class<?> superclass = inputStream.getClass().getSuperclass();
-                final Method unexpectedEndOfInput = checkNotNull(superclass).getDeclaredMethod(
-                        "unexpectedEndOfInput");
-                unexpectedEndOfInput.setAccessible(true);
-                unexpectedEndOfInput.invoke(inputStream);
-            }
-        } catch (final Exception e) {
-            // If an IOException then the connection didn't ever have an input stream, or it was
-            // closed already. If another type of exception then something went wrong, most likely
-            // the device isn't using okhttp.
-        }
-    }
-
-    /**
-     * Closes the current connection quietly, if there is one.
+     * Closes the current response quietly, if there is one.
      */
     private void closeConnectionQuietly() {
-        if (connection != null) {
+        if (response != null) {
             try {
-                connection.disconnect();
+                response.close();
             } catch (final Exception e) {
-                Log.e(TAG, "Unexpected error while disconnecting", e);
+                Log.e(TAG, "Unexpected error while closing response", e);
             }
-            connection = null;
+            response = null;
         }
     }
 
-    private static boolean isCompressed(@NonNull final HttpURLConnection connection) {
-        final String contentEncoding = connection.getHeaderField("Content-Encoding");
+    private static boolean isCompressed(@NonNull final Response okResponse) {
+        final String contentEncoding = okResponse.header("Content-Encoding");
         return "gzip".equalsIgnoreCase(contentEncoding);
     }
 
@@ -955,69 +793,6 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
             rangeParameter.append(position + length - 1);
         }
         return rangeParameter.toString();
-    }
-
-    private static final class NullFilteringHeadersMap
-            extends ForwardingMap<String, List<String>> {
-        private final Map<String, List<String>> headers;
-
-        NullFilteringHeadersMap(final Map<String, List<String>> headers) {
-            this.headers = headers;
-        }
-
-        @NonNull
-        @Override
-        protected Map<String, List<String>> delegate() {
-            return headers;
-        }
-
-        @Override
-        public boolean containsKey(@Nullable final Object key) {
-            return key != null && super.containsKey(key);
-        }
-
-        @Nullable
-        @Override
-        public List<String> get(@Nullable final Object key) {
-            return key == null ? null : super.get(key);
-        }
-
-        @NonNull
-        @Override
-        public Set<String> keySet() {
-            return Sets.filter(super.keySet(), Objects::nonNull);
-        }
-
-        @NonNull
-        @Override
-        public Set<Entry<String, List<String>>> entrySet() {
-            return Sets.filter(super.entrySet(), entry -> entry.getKey() != null);
-        }
-
-        @Override
-        public int size() {
-            return super.size() - (super.containsKey(null) ? 1 : 0);
-        }
-
-        @Override
-        public boolean isEmpty() {
-            return super.isEmpty() || (super.size() == 1 && super.containsKey(null));
-        }
-
-        @Override
-        public boolean containsValue(@Nullable final Object value) {
-            return super.standardContainsValue(value);
-        }
-
-        @Override
-        public boolean equals(@Nullable final Object object) {
-            return object != null && super.standardEquals(object);
-        }
-
-        @Override
-        public int hashCode() {
-            return super.standardHashCode();
-        }
     }
 }
 
