@@ -14,6 +14,9 @@ import org.schabi.newpipe.extractor.exceptions.ReCaptchaException;
 import org.schabi.newpipe.util.InfoCache;
 
 import java.io.IOException;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -24,6 +27,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import okhttp3.CompressionInterceptor;
+import okhttp3.Dns;
 import okhttp3.Gzip;
 import okhttp3.OkHttpClient;
 import okhttp3.RequestBody;
@@ -42,8 +46,24 @@ public final class DownloaderImpl extends Downloader {
     private final Map<String, String> mCookies;
     private final OkHttpClient client;
 
+    private static final Dns PREFER_IPV4_DNS = hostname -> {
+        final List<InetAddress> all = Dns.SYSTEM.lookup(hostname);
+        final List<InetAddress> preferred = new ArrayList<>();
+        final List<InetAddress> fallback = new ArrayList<>();
+        for (final InetAddress addr : all) {
+            if (addr instanceof Inet4Address) {
+                preferred.add(addr);
+            } else {
+                fallback.add(addr);
+            }
+        }
+        preferred.addAll(fallback);
+        return preferred;
+    };
+
     private DownloaderImpl(final OkHttpClient.Builder builder) {
         this.client = builder
+                .dns(PREFER_IPV4_DNS)
                 .readTimeout(30, TimeUnit.SECONDS)
 //                .cache(new Cache(new File(context.getExternalCacheDir(), "okhttp"),
 //                        16 * 1024 * 1024))
